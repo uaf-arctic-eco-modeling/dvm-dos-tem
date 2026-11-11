@@ -520,10 +520,10 @@ void Runner::output_caljson_monthly(int year, int month, std::string stage, boos
     gpp_all_veg += cohort.bd[pft].m_a2v.gppall;
   }
   // RE, aka Respiration_ecosystem or Ecosystem Respiration or ER
-  data["RE"] = cohort.bdall->m_soi2a.rhsom + rh_veg;
+  data["RE"] = cohort.bdall->m_soi2a.rhsom + rh_veg + cohort.bdall->m_soi2a.ch4_oxid;
 
   // NEE, aka Net Ecosystem Exchange
-  data["NEE"] = gpp_all_veg - (cohort.bdall->m_soi2a.rhsom + rh_veg);
+  data["NEE"] = gpp_all_veg - (cohort.bdall->m_soi2a.rhsom + rh_veg + cohort.bdall->m_soi2a.rhsom);
 
   data["YearsSinceDisturb"] = cohort.cd.yrsdist;
   data["Burnthick"] = cohort.year_fd[month].fire_soid.burnthick;
@@ -763,10 +763,10 @@ void Runner::output_caljson_yearly(int year, std::string stage, boost::filesyste
     gpp_all_veg += cohort.bd[pft].y_a2v.gppall;
   }
   // RE, aka Respiration_ecosystem or Ecosystem Respiration or ER
-  data["RE"] = cohort.bdall->y_soi2a.rhsom + rh_veg;
+  data["RE"] = cohort.bdall->y_soi2a.rhsom + rh_veg + cohort.bdall->m_soi2a.rhsom;
 
   // NEE, aka Net Ecosystem Exchange
-  data["NEE"] = gpp_all_veg - (cohort.bdall->y_soi2a.rhsom + rh_veg);
+  data["NEE"] = gpp_all_veg - (cohort.bdall->y_soi2a.rhsom + rh_veg + cohort.bdall->m_soi2a.rhsom);
 
   //Placeholders for summing fire variables for the entire year
   double burnthick = 0.0, veg2airc = 0.0, veg2airn = 0.0, veg2soiabvvegc=0.0, veg2soiabvvegn = 0.0, veg2soiblwvegc = 0.0, veg2soiblwvegn = 0.0, veg2deadc = 0.0, veg2deadn = 0.0, soi2airc = 0.0, soi2airn = 0.0, air2soin = 0.0;
