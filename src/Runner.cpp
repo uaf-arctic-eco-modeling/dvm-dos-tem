@@ -5155,8 +5155,7 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
     #pragma omp critical(outputRECO)
     {
 
-      //RHSOM, RHDWD, RM, RG
-      //Needs CH4OXID added when methane is merged
+      //RHSOM, RHDWD, RM, RG, CH4OXIDATION
 
       //monthly
       if(curr_spec.monthly){
