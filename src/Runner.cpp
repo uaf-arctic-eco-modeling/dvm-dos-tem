@@ -5163,7 +5163,8 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         double m_reco = cohort.bdall->m_soi2a.rhsom
                       + cohort.bdall->m_soi2a.rhwdeb
                       + cohort.bdall->m_v2a.rmall
-                      + cohort.bdall->m_v2a.rgall;
+                      + cohort.bdall->m_v2a.rgall
+                      + cohort.bdall->m_soi2a.ch4_oxid[il];;
 
         outhold.reco_for_output.push_back(m_reco);
 
@@ -5178,7 +5179,8 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         double y_reco = cohort.bdall->y_soi2a.rhsom
                       + cohort.bdall->y_soi2a.rhwdeb
                       + cohort.bdall->y_v2a.rmall
-                      + cohort.bdall->y_v2a.rgall;
+                      + cohort.bdall->y_v2a.rgall
+                      + cohort.bdall->m_soi2a.ch4_oxid[il];;
 
         outhold.reco_for_output.push_back(y_reco);
 
