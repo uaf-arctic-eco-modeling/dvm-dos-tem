@@ -63,6 +63,9 @@ archive members fail with a non-zero status and an actionable diagnostic.
 The command prints the extracted bundle directory; the model input directory
 for the current release is its `data/apex_2km_buffer` child.
 
+The source-controlled Scientific-objective expectation-manifest contract is
+documented in [`expectation-manifest.md`](expectation-manifest.md).
+
 ## Data Tiers Explained
 
 ### Minimal Data (Always Available)
