@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Integration tests for stage transitions and restart-file mechanics.
+"""Operational integration tests for stage transitions and restart contracts.
 
 Each successful workflow uses a fresh temporary working directory, the pinned
 test-data bundle, and one enabled pixel. The stage chain is:
