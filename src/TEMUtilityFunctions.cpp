@@ -923,6 +923,39 @@ namespace temutil {
     return drainage_class_value;
   }
 
+  /** Looks up a pixel's ground ice content - for Thermokarst / RTS from a netcdf file */
+  int get_ground_ice(const std::string& filename, int y, int x) {
+
+    BOOST_LOG_SEV(glg, debug) << "Opening dataset: " << filename;
+
+    //This variable is needed outside the omp block 
+    int ground_ice_value;
+
+    #pragma omp critical(load_input)
+    {
+      int ncid;
+      temutil::nc( nc_open(filename.c_str(), NC_NOWRITE, &ncid), filename );
+
+      int xD, yD;
+
+      temutil::nc( nc_inq_dimid(ncid, "Y", &yD) );
+      temutil::nc( nc_inq_dimid(ncid, "X", &xD) );
+
+      int ground_iceV;
+      temutil::nc( nc_inq_varid(ncid, "ground_ice", &ground_iceV) );
+
+      size_t start[2];
+      start[0] = y;
+      start[1] = x;
+
+      temutil::nc( nc_get_var1_int(ncid, ground_iceV, start, &ground_ice_value)  );
+
+      temutil::nc( nc_close(ncid) );
+    }//End critical(get_ground_ice)
+
+    return ground_ice_value;
+  }
+
   /* Copy the attributes for variable `ivar` in group `igrp` to variable
    * `ovar` in group `ogrp`.  Global (group) attributes are specified by
    * using the varid NC_GLOBAL 

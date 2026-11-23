@@ -34,6 +34,7 @@ public:
   
   bool dsbinterpolation; //only interpolate within maximum timeframe impacted from dsb with cmt change
   
+  int ground_ice_percentage;
   int drainage_type;
   double cell_slope;
   double cell_aspect;

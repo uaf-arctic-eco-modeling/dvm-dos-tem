@@ -174,6 +174,9 @@ namespace temutil {
   // draft - reading in drainage for a single location
   int get_drainage_class(const std::string &filename, int y, int x);
 
+  // For thermokarst / RTS - reading in drainage for a single location
+  int get_ground_ice(const std::string &filename, int y, int x);
+
   // Copy a variable's attributes from one NetCDF file (group) to another.
   void copy_atts(int igrp, int ivar, int ogrp, int ovar);
 

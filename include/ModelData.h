@@ -78,6 +78,7 @@ public:
   string proj_exp_thermokarst_file;
   string soil_texture_file;
   string drainage_file;
+  string ground_ice_file;
   string co2_file;
   string proj_co2_file;
   string ch4_file;

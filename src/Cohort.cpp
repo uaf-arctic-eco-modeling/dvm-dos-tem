@@ -97,10 +97,14 @@ Cohort::Cohort(int y, int x, ModelData* modeldatapointer):
   BOOST_LOG_SEV(glg, debug) << "Setup the fire information, defaulting to HISTORIC explicit data.";
   this->fire = WildFire(modeldatapointer->fri_fire_file, 
     modeldatapointer->hist_exp_fire_file, this->cd.cell_slope, this->cd.cell_aspect, this->cd.cell_elevation, y, x);
-
-  BOOST_LOG_SEV(glg, debug) << "Setup the thermokarst information.";
-  this->thermokarst = Thermokarst(modeldatapointer->hist_exp_thermokarst_file, 
+  
+  if (modeldatapointer->get_thermokarst_module()){
+    BOOST_LOG_SEV(glg, debug) << "Setup the thermokarst information.";
+    this->thermokarst = Thermokarst(modeldatapointer->hist_exp_thermokarst_file, 
     this->cd.cell_slope, this->cd.cell_aspect, this->cd.cell_elevation, y, x);
+    // Load ground ice content from input to calculate excess ice
+    this->cd.ground_ice_percentage = temutil::get_ground_ice(modeldatapointer->ground_ice_file, y, x);
+  }
 
   this->soilenv = Soil_Env();
   
@@ -953,7 +957,9 @@ void Cohort::updateMonthly_Thermokarst(const int & year, const int & midx, std::
 
     BOOST_LOG_SEV(glg, debug) << "Right before thermokarst.initiate(..)  " << ground.layer_report_string();
 
-    double thaw = max(ground.getThawDepth(), edall->prev_year_ald);
+    // removing half the maximum thaw depth or previous years ald to account
+    // for some residual organic material
+    double thaw = max(ground.getThawDepth(), edall->prev_year_ald) * 0.5;
  
     // Calculate the total water and ice in the layers down to 
     // thaw (thermokarst removal depth) for redistribution after
@@ -972,40 +978,60 @@ void Cohort::updateMonthly_Thermokarst(const int & year, const int & midx, std::
 
     // Used for calculating potential ice and water lost to thermokarst
     double thaw_water = 0.0;
+
+    // Calculating ground ice fraction from inputs
+    double ground_ice_fraction = cd.ground_ice_percentage * 0.01;
+
+
+    /*
     
-    // This should be from an input file
+    
+    ground_ice_fraction = ground_ice_percentage/100
+    excess_ice = ground_ice_fraction - ice (by layer)
+
+    
+
+    add to layer loop
+
+        // This should be from an input file
     // Prescribing the maximum ice content in soils for this gridcell
     double excess_ice_fraction = 0.75;
     // Calculate ice mass to compare with ice content in thawed layers
     double excess_ice_mass = excess_ice_fraction * thaw  * DENICE; //[kg/m2] == mm;
+    
+    */
+    // defining excess ice and ground ice mass to be calculated based on each layer 
+    // ice contents and ground ice input
+    double excess_ice = 0.0;
+    double ground_ice_mass = 0.0;
 
     for (int il = 0; il < ice_profile.count; ++il) {
       // Checking for the thaw depth being within a layer
       if (depths[il] < thaw && depths[il+1] > thaw){
+        // calculate ground ice mass and excess ice 
+        ground_ice_mass = ground_ice_fraction * DENICE * ice_profile.dz[il];
+        excess_ice = ground_ice_mass - ice_profile.values[il];
         // this should be the percentage of water within the layer up to the removal depth - needs checking
-        thaw_water += (ice_profile.values[il] + liq_profile.values[il]) / (thaw - depths[il]) / (ice_profile.dz[il]);
+        thaw_water += (excess_ice + liq_profile.values[il]) / (thaw - depths[il]) / (ice_profile.dz[il]);
       }
       else if (depths[il] <= thaw){
         std::cout << std::setw(12) << depths[il]
                   << std::setw(12) << ice_profile.values[il]
                   << std::setw(12) << liq_profile.values[il]
                   << '\n';
-
-        thaw_water += ice_profile.values[il] + liq_profile.values[il];
+        // calculate ground ice mass and excess ice 
+        ground_ice_mass = ground_ice_fraction * DENICE * ice_profile.dz[il];
+        excess_ice = ground_ice_mass - ice_profile.values[il];
+        thaw_water += excess_ice + liq_profile.values[il];
       }
       else{
         break;
       }
     }
-    std::cout << "excess ice mass: " << excess_ice_mass << "\n";
+    std::cout << "ground ice mass: " << ground_ice_fraction * DENICE * thaw << "\n";
     std::cout << "thaw water mass: " << thaw_water << "\n";
 
-    std::cout << "Checking count before layer modification: " << ice_profile.count << "\n";
-
-    // Increasing thaw water to match ground ice fraction in input file.
-    thaw_water = fmax(thaw_water, excess_ice_mass);
-
-    BOOST_LOG_SEV(glg, debug) << "There is " << thaw_water << "kg/m^2 water equivalent (ice + liq) in the Thermokarst removal depth";
+    BOOST_LOG_SEV(glg, debug) << "There is " << thaw_water << "kg/m^2 water equivalent (ice + liq) in the Thermokarst removal depth, with excess ice estimation.\n";
 
     if(thaw < 0.0){
       BOOST_LOG_SEV(glg, debug) << "Negative thaw depth or active layer depth value. Error in thermokarst prediction.";
@@ -1607,7 +1633,7 @@ void Cohort::getBd4allveg_monthly() {
 void Cohort::cmtChange(const int & currmind){
   // Determine cmt to succeed to (for testing we are
   // using cmt1 -> cmt3)
-  std::string new_cmt = "CMT06";
+  std::string new_cmt = "CMT51";
   // define whether subsidence parameter changes should
   // take place.
   bool subsidence = true;

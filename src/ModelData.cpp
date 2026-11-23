@@ -99,6 +99,7 @@ ModelData::ModelData(Json::Value controldata):force_cmt(-1) {
   proj_exp_thermokarst_file = controldata["IO"]["proj_exp_thermokarst_file"].asString();
   topo_file         = controldata["IO"]["topo_file"].asString();
   drainage_file     = controldata["IO"]["drainage_file"].asString();
+  ground_ice_file     = controldata["IO"]["ground_ice_file"].asString();
   soil_texture_file = controldata["IO"]["soil_texture_file"].asString();
   co2_file          = controldata["IO"]["co2_file"].asString();
   proj_co2_file     = controldata["IO"]["proj_co2_file"].asString();
