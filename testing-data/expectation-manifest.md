@@ -78,5 +78,11 @@ manifest with:
 ```bash
 pyddt-evaluate-expectation path/to/expectation.json \
   --output-root path/to/model/output \
-  --bundle-lock testing-data/bundle-lock.json
+  --bundle-lock testing-data/bundle-lock.json \
+  --result-json comparison.json
 ```
+
+The result is canonical JSON containing the scenario, bundle and executable
+provenance, selected rules, checks, and worst deviations. Evaluation only
+reads the expectation manifest; it never updates the manifest or its expected
+values.

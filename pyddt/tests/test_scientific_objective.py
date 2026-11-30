@@ -3,7 +3,11 @@ from pathlib import Path
 import netCDF4 as nc
 import numpy as np
 
-from pyddt.util.scientific_objective import evaluate_expectation
+from pyddt.util.scientific_objective import (
+    evaluate_expectation,
+    serialize_comparison_report,
+    write_comparison_report,
+)
 
 
 BUNDLE_LOCK = Path(__file__).parents[2] / "testing-data/bundle-lock.json"
@@ -63,3 +67,32 @@ def test_evaluate_expectation_reports_worst_deviation_and_location(tmp_path):
     assert failure["rule"] == "absolute_tolerance"
     assert failure["worst_deviation"] == 0.2502
     assert failure["location"] == {"time": 2, "y": 0, "x": 1}
+
+
+def test_comparison_report_is_canonical_and_does_not_modify_manifest(tmp_path):
+    _write_fixture(
+        tmp_path,
+        [0.0, 0.0001, 0.25],
+        [0.0, 0.0002, -0.0001],
+    )
+    manifest_path = (
+        Path(__file__).parent / "fixtures/scientific_objective/stage_balances.json"
+    )
+    before = manifest_path.read_bytes()
+
+    report = evaluate_expectation(
+        manifest_path, output_root=tmp_path, bundle_lock=BUNDLE_LOCK
+    )
+    result_path = tmp_path / "comparison.json"
+    written = write_comparison_report(report, result_path)
+
+    assert manifest_path.read_bytes() == before
+    assert written == result_path
+    assert result_path.read_bytes().decode("utf-8") == serialize_comparison_report(
+        report
+    )
+    assert report["comparison_type"] == "scientific-subjective"
+    assert report["test_data"]["release"] == "v0.1.0"
+    assert report["provenance"]["executable"]["path"] == "dvmdostem"
+    assert report["results"][0]["comparison"]["rule"] == "absolute_tolerance"
+    assert report["failures"][0]["worst_deviation"] == 0.2502

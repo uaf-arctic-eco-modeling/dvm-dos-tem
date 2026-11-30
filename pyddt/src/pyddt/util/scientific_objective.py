@@ -152,6 +152,9 @@ def _check_output(output, output_root):
             "output": output["name"],
             "variable": output["variable"],
             "rule": output["comparison"]["rule"],
+            "comparison": output["comparison"],
+            "selection": output["selection"],
+            "missing_values": output["missing_values"],
             "passed": bool(passed),
             "worst_deviation": float(deviation[worst_index]),
             "location": _location(
@@ -171,12 +174,33 @@ def evaluate_expectation(manifest_file, output_root=".", bundle_lock=None):
         if not check["passed"]:
             failures.append(check)
     return {
+        "schema_version": "1.0",
+        "comparison_type": "scientific-subjective",
         "manifest": manifest["id"],
-        "scenario": manifest["scenario"]["id"],
+        "scenario": manifest["scenario"],
+        "test_data": manifest["test_data"],
+        "provenance": manifest["provenance"],
+        "owners": manifest["owners"],
         "passed": not failures,
         "checks": len(checks),
+        "results": checks,
         "failures": failures,
     }
+
+
+def serialize_comparison_report(report):
+    """Serialize a comparison report into deterministic canonical JSON."""
+    return json.dumps(
+        report, ensure_ascii=True, separators=(",", ":"), sort_keys=True
+    ) + "\n"
+
+
+def write_comparison_report(report, result_file):
+    """Write a canonical comparison report without changing its manifest."""
+    path = Path(result_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(serialize_comparison_report(report), encoding="utf-8")
+    return path
 
 
 def _parser():
@@ -190,6 +214,10 @@ def _parser():
         help="Root directory containing declared output files (default: .).",
     )
     parser.add_argument("--bundle-lock", help="Optional pinned bundle lock file.")
+    parser.add_argument(
+        "--result-json",
+        help="Write the canonical comparison report to this JSON file.",
+    )
     return parser
 
 
@@ -203,7 +231,9 @@ def main(argv=None):
     except (ScientificObjectiveError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(json.dumps(report, indent=2, sort_keys=True))
+    if args.result_json:
+        write_comparison_report(report, args.result_json)
+    print(serialize_comparison_report(report), end="")
     return 0 if report["passed"] else 1
 
 
