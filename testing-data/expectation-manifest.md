@@ -86,3 +86,13 @@ The result is canonical JSON containing the scenario, bundle and executable
 provenance, selected rules, checks, and worst deviations. Evaluation only
 reads the expectation manifest; it never updates the manifest or its expected
 values.
+
+Generate reviewer-facing artifacts from that result with:
+
+```bash
+pyddt-publish-comparison comparison.json --output-dir comparison-artifacts
+```
+
+This writes `comparison.md` and `worst-deviations.png`. These compact artifacts
+are suitable for CI upload; full NetCDF and CSV outputs are not required for
+routine review.
