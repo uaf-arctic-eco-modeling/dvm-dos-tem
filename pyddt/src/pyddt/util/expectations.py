@@ -98,6 +98,7 @@ def _validate_manifest(data):
             if not _require_object(output, path, errors):
                 continue
             _require_string(output, "name", path, errors)
+            _require_string(output, "path", path, errors)
             _require_string(output, "variable", path, errors)
             dimensions = output.get("dimensions")
             if (
@@ -193,6 +194,16 @@ def _validate_manifest(data):
                             "{}.comparison".format(path),
                             "minimum must not exceed maximum.",
                         )
+            if (
+                isinstance(comparison, dict)
+                and comparison.get("rule") != "range"
+                and "expected" not in output
+            ):
+                _add_error(
+                    errors,
+                    "{}.expected".format(path),
+                    "is required for non-range comparison rules.",
+                )
 
     owners = data.get("owners")
     if _require_object(owners, "owners", errors):

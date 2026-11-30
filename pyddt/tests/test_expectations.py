@@ -32,11 +32,13 @@ def _manifest():
         "outputs": [
             {
                 "name": "carbon-balance",
+                "path": "output.nc",
                 "variable": "cmt_npp",
                 "dimensions": ["time", "y", "x"],
                 "selection": {"time_start": 0, "time_end": 4},
                 "missing_values": {"allowed": False},
                 "comparison": {"rule": "absolute_tolerance", "tolerance": 1e-8},
+                "expected": [0.0],
             }
         ],
         "owners": {

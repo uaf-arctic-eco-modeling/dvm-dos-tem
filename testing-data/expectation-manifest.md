@@ -39,11 +39,16 @@ a different release than the repository's pinned test-data bundle.
   "outputs": [
     {
       "name": "carbon-balance",
-      "variable": "cmt_npp",
+      "path": "output/carbon_balance.nc",
+      "variable": "carbon_balance",
       "dimensions": ["time", "y", "x"],
       "selection": {
         "time_start": 0,
-        "time_end": 4
+        "time_end": 4,
+        "indices": {
+          "y": 0,
+          "x": 0
+        }
       },
       "missing_values": {
         "allowed": false
@@ -51,7 +56,8 @@ a different release than the repository's pinned test-data bundle.
       "comparison": {
         "rule": "absolute_tolerance",
         "tolerance": 1e-8
-      }
+      },
+      "expected": [0.0, 0.0001, -0.0002, 0.0001, 0.0]
     }
   ],
   "owners": {
@@ -64,6 +70,13 @@ a different release than the repository's pinned test-data bundle.
 Supported comparison rules are `exact`, `absolute_tolerance`,
 `relative_tolerance`, and `range`. Tolerances must be non-negative. Range
 rules require `minimum` and `maximum`, with the minimum no greater than the
-maximum. Output selection currently declares an inclusive integer time
-window; ticket #09 will add the evaluator that applies these rules to model
-outputs.
+maximum. Non-range rules require independent expected values with the same
+shape as the selected output. Output selection declares an inclusive integer
+time window and optional fixed indices for other dimensions. Evaluate a
+manifest with:
+
+```bash
+pyddt-evaluate-expectation path/to/expectation.json \
+  --output-root path/to/model/output \
+  --bundle-lock testing-data/bundle-lock.json
+```
