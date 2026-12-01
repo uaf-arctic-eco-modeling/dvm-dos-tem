@@ -49,6 +49,8 @@ case $1 in
   integration)
     docker compose exec -T --workdir /work dvmdostem-dev \
       pytest -q pyddt/tests/test_restart_run_mechanics.py
+    docker compose exec -T --workdir /work dvmdostem-dev \
+      pytest -q pyddt/tests/test_runnable_example.py
     ;;
   *)
     usage

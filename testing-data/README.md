@@ -66,6 +66,10 @@ for the current release is its `data/apex_2km_buffer` child.
 The source-controlled Scientific-objective expectation-manifest contract is
 documented in [`expectation-manifest.md`](expectation-manifest.md).
 
+The owned executable workflows are documented in
+[`integration-scenarios.md`](integration-scenarios.md). They run through
+`./scripts/test.sh integration` and are independent of documentation rendering.
+
 ## Data Tiers Explained
 
 ### Minimal Data (Always Available)
