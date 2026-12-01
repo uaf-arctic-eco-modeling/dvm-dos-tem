@@ -26,15 +26,11 @@ fi
 case $1 in
   mechanical)
     docker compose exec -T --workdir /work dvmdostem-dev \
-      pytest -q pyddt/tests/test_config.py
-      #pytest -q pyddt/tests/test_config_util.py # bug in test, fix later
-
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      pytest --doctest-glob "doctests_*" \
-        pyddt/tests/doctests/doctests_param_util.md \
-        pyddt/tests/doctests/doctests_outspec_utils.md \
-        pyddt/tests/doctests/doctests_util_general.md
-        #pyddt/tests/doctests/doctests_setup_working_directory.md \ # missing data issue
+      pytest -q \
+        pyddt/tests/test_config.py \
+        pyddt/tests/test_general.py \
+        pyddt/tests/test_outspec.py \
+        pyddt/tests/test_param.py
 
     docker compose exec -T --workdir /work dvmdostem-dev \
       make test
