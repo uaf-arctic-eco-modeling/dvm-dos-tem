@@ -690,9 +690,9 @@ The project uses a composable, multi-job GitHub Actions CI/CD setup:
 - **Smoke Test** (``smoke_test.yml``): Downloads the compiled binary and dev
   container, starts the container via Docker Compose, runs ``dvmdostem``
   against demo data, and verifies model completion and output generation.
-- **Doctests** (``doctests.yml``): Executes the fast and stable Python
-  doctest suite (``pyddt/tests/doctests/``) using ``pytest`` inside the
-  running container.
+- **Python utility tests** (``doctests.yml``): Executes the focused pytest
+  utility tests inside the running container. The workflow name is retained
+  for compatibility while the legacy markdown doctest runner is retired.
 - **Release** (``release.yml``): Triggered automatically when a GitHub Release
   is published (or via manual workflow dispatch). Runs test suites, builds
   and packages the binary into release tarballs with SHA256 checksums,
@@ -720,7 +720,34 @@ CI workflows run automatically on:
 Testing
 =======
 
-Testing is currently implemented for some of the Python scripts in the
+The required test workflow is organized into Mechanical, Integration,
+Scientific-objective, and Scientific-subjective tiers. Python utility behavior
+is tested with pytest; model-level scenarios run through the shared
+Docker-backed harness. The authoritative model inputs come from the immutable,
+SHA-256-pinned bundle described in ``testing-data/bundle-lock.json``.
+
+Run the required local checks from the repository root:
+
+.. code:: shell
+
+    $ ./scripts/test.sh mechanical
+    $ ./scripts/test.sh integration
+
+The same commands run in CI inside ``dvmdostem-dev``. Use
+``./scripts/test.sh coverage`` for the non-blocking focused coverage report.
+Documentation rendering does not execute model examples; executable examples
+belong in owned integration scenarios instead.
+
+The following legacy doctest notes are retained only as historical context and
+are not part of required CI validation:
+
+.. warning::
+
+    Do not add new tests under ``pyddt/tests/doctests/`` or rely on the old
+    in-repository test-data paths. Migrate behavior to pytest or an owned
+    integration scenario.
+
+Testing was previously implemented for some of the Python scripts in the
 ``pyddt/`` directory using the Python ``doctest`` module. The style and
 structure of tests reflects the challenges we have had getting testing
 integrated into this project. The ``doctest`` module has a nice feature that
