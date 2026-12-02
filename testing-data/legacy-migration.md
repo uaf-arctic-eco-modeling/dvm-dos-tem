@@ -11,7 +11,7 @@ test tiers first.
 | --- | --- | --- | --- |
 | `testing-data/minimal/` | Seed parameters used by the setup-working-directory doctest | Pinned Test-data bundle plus focused pytest fixtures | Migrate the remaining data-dependent doctest and update documentation paths |
 | `testing-data/standard/` | Inputs referenced by historical doctests and legacy examples | `testing-data/bundle-lock.json` and owned Docker integration scenarios | Migrate or retire every remaining doctest/example reference |
-| `testing-data/download-test-data.sh` | Optional GCP download referenced by legacy documentation | External immutable Test-data bundle releases | Replace the remaining tracked documentation/workshop instructions that invoke it |
+| `testing-data/download-test-data.sh` | Retired GCP download script referenced only by a WIP doctest | External immutable Test-data bundle releases | Retired; use the pinned bundle workflow |
 | `pyddt/tests/doctests/doctests_param_util.md` | Historical parameter utility examples | `pyddt/tests/test_param.py` in the Mechanical tier | Remove after remaining documentation references are audited |
 | `pyddt/tests/doctests/doctests_outspec_utils.md` | Historical output-specification utility examples | `pyddt/tests/test_outspec.py` in the Mechanical tier | Remove after remaining documentation references are audited |
 | `pyddt/tests/doctests/doctests_util_general.md` | Historical output filename parsing examples | `pyddt/tests/test_general.py` in the Mechanical tier | Remove after remaining documentation references are audited |
