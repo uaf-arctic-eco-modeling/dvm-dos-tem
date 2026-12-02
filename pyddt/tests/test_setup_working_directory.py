@@ -10,7 +10,15 @@ from pyddt.util.test_data import ensure_bundle
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 BUNDLE_LOCK = REPO_ROOT / "testing-data" / "bundle-lock.json"
-SEEDED_PARAMETERS = REPO_ROOT / "testing-data" / "minimal" / "parameters" / "single_cmt"
+SEEDED_PARAMETERS = (
+    REPO_ROOT
+    / "pyddt"
+    / "tests"
+    / "fixtures"
+    / "setup_working_directory"
+    / "parameters"
+    / "single_cmt"
+)
 
 
 @pytest.fixture(scope="session")

@@ -37,10 +37,11 @@ The owned executable workflows are documented in
 Testing ownership, quarantine, permissions, and coverage policy is documented
 in [`testing-policy.md`](testing-policy.md).
 
-The repository still contains a narrow parameter fixture under
-`minimal/parameters/single_cmt`, used only as a seed by the setup-workspace
-Mechanical test. New model-level tests must use an owned scenario and the
-pinned bundle rather than adding another in-repository input-data tier.
+Small deterministic fixtures live under `pyddt/tests/fixtures/`. The setup
+workspace Mechanical test uses
+`pyddt/tests/fixtures/setup_working_directory/parameters/single_cmt` as its
+seed parameter fixture. New model-level tests must use an owned scenario and
+the pinned bundle rather than adding another in-repository input-data tier.
 
 ## Running Tests
 
