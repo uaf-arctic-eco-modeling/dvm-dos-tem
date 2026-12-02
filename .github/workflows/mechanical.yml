@@ -87,7 +87,5 @@ jobs:
       # which is bind-mounted at /work/dvmdostem inside the dvmdostem-dev container.
 
       - name: Run Mechanical test harness
-        run: |
-          docker compose exec -T --workdir /work dvmdostem-dev \
-            ./scripts/test.sh mechanical --size fast --size medium
+        run: ./scripts/test.sh mechanical --size fast --size medium
         working-directory: source
