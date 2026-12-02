@@ -26,7 +26,7 @@ test tiers first.
 
 The active CI and developer documentation now use the shared pytest and
 Docker-backed harness commands; the old markdown doctest workflow is no longer
-required validation. The remaining entries stay in place until their listed
-retirement gates are met, including the audit of historical examples and
-untracked workshop material. This deliberately avoids deleting legacy files
-before their externally visible behavior has an explicit replacement.
+required validation. The legacy `minimal/` and `standard/` data directories
+have been removed: small deterministic data lives with the focused pytest
+fixtures, and model inputs come from the pinned bundle. The remaining entries
+are separate legacy tools whose retirement gates still need to be handled.
