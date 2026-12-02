@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: read
-      packages: write
+      packages: read
 
     steps:
       - name: Make input catalog and workflows dir
@@ -89,6 +89,22 @@ jobs:
       - name: Run fast Mechanical tests
         run: ./scripts/test.sh mechanical
         working-directory: source
+
+      - name: Generate non-blocking coverage evidence
+        if: always()
+        continue-on-error: true
+        run: ./scripts/test.sh coverage
+        working-directory: source
+
+      - name: Upload coverage evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: python-coverage
+          path: |
+            coverage.txt
+            coverage.xml
+          if-no-files-found: warn
 
       - name: Run stage and restart integration tests
         run: ./scripts/test.sh integration

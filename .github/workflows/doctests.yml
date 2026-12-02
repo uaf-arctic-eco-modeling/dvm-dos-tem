@@ -1,13 +1,13 @@
-# Runs the pyddt doctest suite (pyddt/tests/doctests/doctests_*) on every PR.
+# Runs the Python utility tests on every PR.
 # Composed of reusable workflows:
 #   1) build-images: ensures dev container image is cached in GHCR
 #   2) compile: compiles binary in container (or restores from cache) & uploads artifact
-#   3) doctests: downloads binary, starts container, runs doctests
+#   3) utility tests: downloads binary, starts container, runs pytest
 #
 # Uses the minimal/standard data shipped in testing-data/ (see
 # testing-data/README.md) -- no Git LFS and no external data download needed.
 
-name: Basic doctests
+name: Python utility tests
 
 on:
   workflow_call:
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: read
-      packages: write
+      packages: read
 
     steps:
       - name: Make input catalog and workflows dir
@@ -86,18 +86,13 @@ jobs:
       # Note: No compilation needed here. The binary was downloaded to source/dvmdostem,
       # which is bind-mounted at /work/dvmdostem inside the dvmdostem-dev container.
 
-      # Scoped to the doctest files confirmed fast and stable (seconds, not
-      # minutes). The Sensitivity_*/MadsTEMDriver_* files spawn multiprocessing
-      # worker pools that have been observed to deadlock under pytest's output
-      # capture, and are left for the planned test-suite refactor.
-      # this one: pyddt/tests/doctests/doctests_qcal.md always fails on its first
-      # run, and succeeds on the second pass; ignore it for now.
-      - name: run doctests
+      - name: Run Python utility tests
         run: |
-          docker compose exec dvmdostem-dev \
-            pytest --doctest-glob "doctests_*" \
-              pyddt/tests/doctests/doctests_param_util.md \
-              pyddt/tests/doctests/doctests_outspec_utils.md \
-              pyddt/tests/doctests/doctests_setup_working_directory.md \
-              pyddt/tests/doctests/doctests_util_general.md
+          docker compose exec -T --workdir /work dvmdostem-dev \
+            pytest -q \
+              pyddt/tests/test_config.py \
+              pyddt/tests/test_general.py \
+              pyddt/tests/test_outspec.py \
+              pyddt/tests/test_param.py \
+              pyddt/tests/test_setup_working_directory.py
         working-directory: source

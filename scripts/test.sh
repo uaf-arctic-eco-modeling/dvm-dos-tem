@@ -6,7 +6,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/test.sh mechanical|integration
+Usage: ./scripts/test.sh mechanical|integration|coverage
 
 Run a supported dvm-dos-tem test tier in the dvmdostem-dev Docker service.
 
@@ -30,7 +30,9 @@ case $1 in
         pyddt/tests/test_config.py \
         pyddt/tests/test_general.py \
         pyddt/tests/test_outspec.py \
-        pyddt/tests/test_param.py
+        pyddt/tests/test_param.py \
+        pyddt/tests/test_setup_working_directory.py \
+        pyddt/tests/test_testing_policy.py
 
     docker compose exec -T --workdir /work dvmdostem-dev \
       make test
@@ -41,6 +43,19 @@ case $1 in
       scons test
     docker compose exec -T --workdir /work dvmdostem-dev \
       ./dvmdostem-tests
+    ;;
+  coverage)
+    docker compose exec -T --workdir /work dvmdostem-dev \
+      sh -lc 'coverage run --branch --source=pyddt/src/pyddt/util -m pytest -q \
+        pyddt/tests/test_config.py \
+        pyddt/tests/test_general.py \
+        pyddt/tests/test_outspec.py \
+        pyddt/tests/test_param.py \
+        pyddt/tests/test_testing_policy.py'
+    docker compose exec -T --workdir /work dvmdostem-dev \
+      sh -lc 'coverage report --include="pyddt/src/pyddt/util/*.py" | tee coverage.txt'
+    docker compose exec -T --workdir /work dvmdostem-dev \
+      coverage xml -o coverage.xml
     ;;
   integration)
     docker compose exec -T --workdir /work dvmdostem-dev \

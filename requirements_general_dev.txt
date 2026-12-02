@@ -10,6 +10,7 @@ lhsmdu==1.1
 xarray==2023.1.*
 pypdf==5.1.*
 pytest==8.3.5
+coverage==7.6.*
 
 # for SA - maybe merits its own file??
 scikit-learn

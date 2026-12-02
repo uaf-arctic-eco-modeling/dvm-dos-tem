@@ -16,10 +16,11 @@ make contributions to the ``dvmdostem`` project.
 
 .. important:: 
 
-  In order to keep the base repository size from growing out of control, the
-  testing and sample data is not stored in the repository. If you need to use
-  the testing data (i.e. to run the tests, or to build the documentation from
-  source) then run ``testing-data/download-test-data.sh`` to fetch the data.
+  Model-level tests use the immutable Test-data bundle pinned in
+  ``testing-data/bundle-lock.json``. Fetch and verify it with
+  ``PYTHONPATH=pyddt/src python -m pyddt.util.test_data
+  testing-data/bundle-lock.json``. The shared test commands perform this setup
+  automatically in CI; documentation rendering does not execute model runs.
 
 ******************************
 Languages, Software Structure

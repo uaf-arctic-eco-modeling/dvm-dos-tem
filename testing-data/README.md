@@ -70,6 +70,12 @@ The owned executable workflows are documented in
 [`integration-scenarios.md`](integration-scenarios.md). They run through
 `./scripts/test.sh integration` and are independent of documentation rendering.
 
+Testing ownership, quarantine, permissions, and coverage policy is documented
+in [`testing-policy.md`](testing-policy.md).
+
+The migration map for legacy test data, doctests, and comparison helpers is
+documented in [`legacy-migration.md`](legacy-migration.md).
+
 ## Data Tiers Explained
 
 ### Minimal Data (Always Available)
