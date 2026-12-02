@@ -9,8 +9,8 @@ test tiers first.
 
 | Legacy infrastructure | Current use | Required replacement | Retirement gate |
 | --- | --- | --- | --- |
-| `testing-data/minimal/` | Seed parameters used by the setup-working-directory doctest | Pinned Test-data bundle plus focused pytest fixtures | Migrate the remaining data-dependent doctest and update documentation paths |
-| `testing-data/standard/` | Inputs referenced by historical doctests and legacy examples | `testing-data/bundle-lock.json` and owned Docker integration scenarios | Migrate or retire every remaining doctest/example reference |
+| `testing-data/minimal/` | Legacy location for the setup-workspace seed parameters | `pyddt/tests/fixtures/setup_working_directory/` and the pinned Test-data bundle | Complete; legacy directory removed |
+| `testing-data/standard/` | Retired inputs for historical doctests and legacy examples | `testing-data/bundle-lock.json` and owned Docker integration scenarios | Complete; legacy consumers marked retired and data removed |
 | `testing-data/download-test-data.sh` | Retired GCP download script referenced only by a WIP doctest | External immutable Test-data bundle releases | Retired; use the pinned bundle workflow |
 | `pyddt/tests/doctests/doctests_param_util.md` | Historical parameter utility examples | `pyddt/tests/test_param.py` in the Mechanical tier | Remove after remaining documentation references are audited |
 | `pyddt/tests/doctests/doctests_outspec_utils.md` | Historical output-specification utility examples | `pyddt/tests/test_outspec.py` in the Mechanical tier | Remove after remaining documentation references are audited |
