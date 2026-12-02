@@ -27,11 +27,15 @@ case $1 in
   mechanical)
     docker compose exec -T --workdir /work dvmdostem-dev \
       pytest -q \
+        pyddt/tests/test_comparison_artifacts.py \
         pyddt/tests/test_config.py \
+        pyddt/tests/test_expectations.py \
         pyddt/tests/test_general.py \
         pyddt/tests/test_outspec.py \
         pyddt/tests/test_param.py \
+        pyddt/tests/test_scientific_objective.py \
         pyddt/tests/test_setup_working_directory.py \
+        pyddt/tests/test_test_data.py \
         pyddt/tests/test_testing_policy.py
 
     docker compose exec -T --workdir /work dvmdostem-dev \
@@ -47,10 +51,14 @@ case $1 in
   coverage)
     docker compose exec -T --workdir /work dvmdostem-dev \
       sh -lc 'coverage run --branch --source=pyddt/src/pyddt/util -m pytest -q \
+        pyddt/tests/test_comparison_artifacts.py \
         pyddt/tests/test_config.py \
+        pyddt/tests/test_expectations.py \
         pyddt/tests/test_general.py \
         pyddt/tests/test_outspec.py \
         pyddt/tests/test_param.py \
+        pyddt/tests/test_scientific_objective.py \
+        pyddt/tests/test_test_data.py \
         pyddt/tests/test_testing_policy.py'
     docker compose exec -T --workdir /work dvmdostem-dev \
       sh -lc 'coverage report --include="pyddt/src/pyddt/util/*.py" | tee coverage.txt'
