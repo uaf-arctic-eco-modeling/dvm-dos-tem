@@ -49,9 +49,15 @@ Run the shared commands from the repository root:
 
 ```bash
 docker compose up -d dvmdostem-dev
-docker compose exec dvmdostem-dev ./scripts/test.sh mechanical
-docker compose exec dvmdostem-dev ./scripts/test.sh integration
+./scripts/test.sh mechanical --size fast --size medium
+./scripts/test.sh integration --size medium
+./scripts/test.sh list mechanical --size fast
 ```
+
+Filters combine across axes with AND and repeated values within one axis with
+OR. The complete labelled inventory is in
+[`test-inventory.json`](test-inventory.json). `objective` and `comparison`
+remain valid suite names as their owned scenarios are added.
 
 `./scripts/test.sh integration` resolves and verifies `bundle-lock.json`, then
 uses the extracted bundle through the owned scenarios. The same lock, release,

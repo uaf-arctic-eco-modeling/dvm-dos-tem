@@ -89,5 +89,5 @@ jobs:
       - name: Run Mechanical test harness
         run: |
           docker compose exec -T --workdir /work dvmdostem-dev \
-            ./scripts/test.sh mechanical
+            ./scripts/test.sh mechanical --size fast --size medium
         working-directory: source

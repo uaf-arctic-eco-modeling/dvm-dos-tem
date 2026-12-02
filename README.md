@@ -107,15 +107,17 @@ Visualize run:
 
 Run the fast Mechanical test tier in the same Docker environment used by CI:
 
-    $ ./scripts/test.sh mechanical
+    $ ./scripts/test.sh mechanical --size fast --size medium
 
 This command requires the `dvmdostem-dev` service to be running. Build the image
 with `./docker-build-wrapper.sh dev`, configure `.env` as described above, and
 start the service with `docker compose up -d dvmdostem-dev`. The command currently
 validates the supported pytest configuration behavior and builds and runs the
 GoogleTest runner through Make and SCons. It does not evaluate scientific model
-outputs. The separate `./scripts/test.sh integration` command exercises the
-operational stage/restart workflow.
+outputs. The separate `./scripts/test.sh integration --size medium` command
+exercises the operational stage/restart workflow. Use
+`./scripts/test.sh list mechanical --size fast` to inspect a selection before
+running it.
 
 CI also builds the Docker image, compiles the `dvmdostem` binary, and executes a
 short model run using the demo data. For more information about testing and CI,

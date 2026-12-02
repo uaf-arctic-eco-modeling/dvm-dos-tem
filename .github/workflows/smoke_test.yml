@@ -86,8 +86,8 @@ jobs:
           services: dvmdostem-dev
           cwd: source
 
-      - name: Run fast Mechanical tests
-        run: ./scripts/test.sh mechanical
+      - name: Run Mechanical tests
+        run: ./scripts/test.sh mechanical --size fast --size medium
         working-directory: source
 
       - name: Generate non-blocking coverage evidence
@@ -107,7 +107,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Run stage and restart integration tests
-        run: ./scripts/test.sh integration
+        run: ./scripts/test.sh integration --size medium
         working-directory: source
 
       - name: run help

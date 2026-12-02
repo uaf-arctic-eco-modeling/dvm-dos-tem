@@ -6,9 +6,22 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/test.sh mechanical|integration|coverage
+Usage: ./scripts/test.sh SUITE [FILTER ...]
 
-Run a supported dvm-dos-tem test tier in the dvmdostem-dev Docker service.
+Run a supported dvm-dos-tem test suite in the dvmdostem-dev Docker service.
+
+Suites:
+  mechanical   Operational checks without scientific judgments
+  integration  Executable multi-component and multi-stage workflows
+  objective    Approved numerical scientific expectations
+  comparison   Reviewer-facing scientific-subjective comparisons
+  full         All registered tests
+  list         Show the tests selected by a suite and its filters
+
+Filters may be repeated within an axis (OR) and combine across axes (AND):
+  --category mechanical|scientific-objective|scientific-subjective
+  --scope unit|component|model|workflow
+  --size fast|medium|slow
 
 The dvmdostem-dev service must already be running. Build it with
 ./docker-build-wrapper.sh dev and start it with:
@@ -17,40 +30,21 @@ The dvmdostem-dev service must already be running. Build it with
 EOF
 }
 
-if [[ $# -ne 1 || $1 == "--help" || $1 == "-h" ]]; then
+if [[ $# -eq 0 || $1 == "--help" || $1 == "-h" ]]; then
   usage
-  [[ $# -eq 1 ]] && [[ $1 == "--help" || $1 == "-h" ]] && exit 0
+  [[ $# -gt 0 && ($1 == "--help" || $1 == "-h") ]] && exit 0
   exit 2
 fi
 
-case $1 in
-  mechanical)
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      pytest -q \
-        pyddt/tests/test_comparison_artifacts.py \
-        pyddt/tests/test_config.py \
-        pyddt/tests/test_expectations.py \
-        pyddt/tests/test_general.py \
-        pyddt/tests/test_outspec.py \
-        pyddt/tests/test_param.py \
-        pyddt/tests/test_runmask.py \
-        pyddt/tests/test_scientific_objective.py \
-        pyddt/tests/test_preflight_time_ranges.py \
-        pyddt/tests/test_setup_working_directory.py \
-        pyddt/tests/test_test_data.py \
-        pyddt/tests/test_testing_policy.py
+suite=$1
+shift
+command="select"
 
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      make test
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      ./dvmdostem-tests
-
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      scons test
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      ./dvmdostem-tests
-    ;;
-  coverage)
+if [[ $suite == "coverage" ]]; then
+    if [[ $# -ne 0 ]]; then
+      usage
+      exit 2
+    fi
     docker compose exec -T --workdir /work dvmdostem-dev \
       sh -lc 'coverage run --branch --source=pyddt/src/pyddt/util -m pytest -q \
         pyddt/tests/test_comparison_artifacts.py \
@@ -68,15 +62,83 @@ case $1 in
       sh -lc 'coverage report --include="pyddt/src/pyddt/util/*.py" | tee coverage.txt'
     docker compose exec -T --workdir /work dvmdostem-dev \
       coverage xml -o coverage.xml
-    ;;
-  integration)
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      pytest -q pyddt/tests/test_restart_run_mechanics.py
-    docker compose exec -T --workdir /work dvmdostem-dev \
-      pytest -q pyddt/tests/test_runnable_example.py
-    ;;
+  exit 0
+fi
+
+case $suite in
+  mechanical|integration|objective|comparison|full|list) ;;
   *)
     usage
     exit 2
     ;;
 esac
+
+inventory_args=(python3 scripts/test_inventory.py)
+if [[ $suite == "list" ]]; then
+  if [[ $# -eq 0 ]]; then
+    usage
+    exit 2
+  fi
+  suite=$1
+  shift
+  command="list"
+  inventory_args+=(list)
+else
+  inventory_args+=(select)
+fi
+inventory_args+=(--suite "$suite")
+
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --category|--scope|--size)
+      if [[ $# -lt 2 ]]; then
+        echo "Missing value for $1" >&2
+        exit 2
+      fi
+      inventory_args+=("$1" "$2")
+      shift 2
+      ;;
+    *)
+      echo "Unknown filter: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ $command == "list" ]]; then
+  "${inventory_args[@]}"
+  exit 0
+fi
+
+selection=$("${inventory_args[@]}")
+pytest_files=()
+targets=()
+while IFS=$'\t' read -r kind value; do
+  if [[ $kind == "pytest" ]]; then
+    pytest_files+=("$value")
+  else
+    targets+=("$value")
+  fi
+done <<< "$selection"
+
+if [[ ${#pytest_files[@]} -gt 0 ]]; then
+  docker compose exec -T --workdir /work dvmdostem-dev \
+    pytest -q "${pytest_files[@]}"
+fi
+
+for target in "${targets[@]}"; do
+  case $target in
+    make-googletest)
+      docker compose exec -T --workdir /work dvmdostem-dev make test
+      docker compose exec -T --workdir /work dvmdostem-dev ./dvmdostem-tests
+      ;;
+    scons-googletest)
+      docker compose exec -T --workdir /work dvmdostem-dev scons test
+      docker compose exec -T --workdir /work dvmdostem-dev ./dvmdostem-tests
+      ;;
+    *)
+      echo "Unknown test target: $target" >&2
+      exit 2
+      ;;
+  esac
+done

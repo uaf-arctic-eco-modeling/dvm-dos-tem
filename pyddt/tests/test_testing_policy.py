@@ -6,6 +6,7 @@ import pathlib
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 POLICY_FILE = REPO_ROOT / "testing-data" / "testing-policy.json"
 BUNDLE_LOCK = REPO_ROOT / "testing-data" / "bundle-lock.json"
+INVENTORY_FILE = REPO_ROOT / "testing-data" / "test-inventory.json"
 
 
 def _load_json(path):
@@ -58,3 +59,23 @@ def test_coverage_policy_declares_command_and_critical_paths():
     assert all(
         (REPO_ROOT / path).is_file() for path in coverage["critical_paths"]
     )
+
+
+def test_test_inventory_has_unique_owned_paths_and_valid_labels():
+    inventory = _load_json(INVENTORY_FILE)
+    tests = inventory["tests"]
+    assert inventory["schema_version"] == "1.0"
+    assert len({test["id"] for test in tests}) == len(tests)
+
+    valid_categories = {
+        "mechanical", "scientific-objective", "scientific-subjective"
+    }
+    valid_scopes = {"unit", "component", "model", "workflow"}
+    valid_sizes = {"fast", "medium", "slow"}
+    for test in tests:
+        assert test["suites"]
+        assert test["category"] in valid_categories
+        assert test["scope"] in valid_scopes
+        assert test["size"] in valid_sizes
+        if test["kind"] == "pytest":
+            assert (REPO_ROOT / test["path"]).is_file()
