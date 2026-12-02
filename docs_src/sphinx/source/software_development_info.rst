@@ -690,9 +690,9 @@ The project uses a composable, multi-job GitHub Actions CI/CD setup:
 - **Smoke Test** (``smoke_test.yml``): Downloads the compiled binary and dev
   container, starts the container via Docker Compose, runs ``dvmdostem``
   against demo data, and verifies model completion and output generation.
-- **Python utility tests** (``doctests.yml``): Executes the focused pytest
-  utility tests inside the running container. The workflow name is retained
-  for compatibility while the legacy markdown doctest runner is retired.
+- **Mechanical tests** (``mechanical.yml``): Executes the shared Mechanical
+  harness inside the running container, including focused pytest utility tests
+  and the C++ build tests.
 - **Release** (``release.yml``): Triggered automatically when a GitHub Release
   is published (or via manual workflow dispatch). Runs test suites, builds
   and packages the binary into release tarballs with SHA256 checksums,
@@ -707,7 +707,7 @@ Branch Triggers and Automation
 CI workflows run automatically on:
 
 - **Pull Requests targeting ``develop``**: Every PR from a topic branch
-  triggers smoke tests and doctests to verify changes before merging.
+  triggers smoke tests and Mechanical tests to verify changes before merging.
 - **Pull Requests targeting ``master``**: Release candidate PRs from
   ``develop`` (or release branches) run the full test suite to guarantee
   stability before a release is merged.

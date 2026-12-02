@@ -1,13 +1,13 @@
-# Runs the Python utility tests on every PR.
+# Runs the Mechanical test tier on every PR.
 # Composed of reusable workflows:
 #   1) build-images: ensures dev container image is cached in GHCR
 #   2) compile: compiles binary in container (or restores from cache) & uploads artifact
-#   3) utility tests: downloads binary, starts container, runs pytest
+#   3) mechanical tests: downloads binary, starts container, runs the shared harness
 #
-# Uses the minimal/standard data shipped in testing-data/ (see
-# testing-data/README.md) -- no Git LFS and no external data download needed.
+# Model-level scenarios use the pinned external bundle through the shared
+# test harness; utility tests use focused fixtures.
 
-name: Python utility tests
+name: Mechanical tests
 
 on:
   workflow_call:
@@ -27,7 +27,7 @@ jobs:
     uses: ./.github/workflows/compile.yml
     secrets: inherit
 
-  doctests:
+  mechanical:
     needs: [build-images, compile]
     runs-on: ubuntu-22.04
     permissions:
@@ -86,13 +86,8 @@ jobs:
       # Note: No compilation needed here. The binary was downloaded to source/dvmdostem,
       # which is bind-mounted at /work/dvmdostem inside the dvmdostem-dev container.
 
-      - name: Run Python utility tests
+      - name: Run Mechanical test harness
         run: |
           docker compose exec -T --workdir /work dvmdostem-dev \
-            pytest -q \
-              pyddt/tests/test_config.py \
-              pyddt/tests/test_general.py \
-              pyddt/tests/test_outspec.py \
-              pyddt/tests/test_param.py \
-              pyddt/tests/test_setup_working_directory.py
+            ./scripts/test.sh mechanical
         working-directory: source

@@ -20,12 +20,12 @@ jobs:
     uses: ./.github/workflows/smoke_test.yml
     secrets: inherit
 
-  doctests:
-    uses: ./.github/workflows/doctests.yml
+  mechanical:
+    uses: ./.github/workflows/mechanical.yml
     secrets: inherit
 
   publish-release:
-    needs: [smoke-test, doctests]
+    needs: [smoke-test, mechanical]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
