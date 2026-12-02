@@ -35,6 +35,7 @@ case $1 in
         pyddt/tests/test_param.py \
         pyddt/tests/test_runmask.py \
         pyddt/tests/test_scientific_objective.py \
+        pyddt/tests/test_preflight_time_ranges.py \
         pyddt/tests/test_setup_working_directory.py \
         pyddt/tests/test_test_data.py \
         pyddt/tests/test_testing_policy.py
@@ -60,6 +61,7 @@ case $1 in
         pyddt/tests/test_param.py \
         pyddt/tests/test_runmask.py \
         pyddt/tests/test_scientific_objective.py \
+        pyddt/tests/test_preflight_time_ranges.py \
         pyddt/tests/test_test_data.py \
         pyddt/tests/test_testing_policy.py'
     docker compose exec -T --workdir /work dvmdostem-dev \
