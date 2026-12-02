@@ -84,6 +84,7 @@ from pyddt.util import input as pyddt_input
 from pyddt.util.layout import DEFAULT_RUN_LAYOUT
 from pyddt.util import outspec as pyddt_outspec
 from pyddt.util import param as pyddt_param
+from pyddt.util import runmask as pyddt_runmask
 from pyddt.util import runmonitor
 from pyddt.util.test import ERROR, WARNING, SUCCESS, Finding, report_findings
 
@@ -254,6 +255,45 @@ def check_output_spec(output_spec_path):
   return findings
 
 
+def check_run_mask(run_mask_path):
+  '''
+  Report active/inactive cells and flag values other than zero or one.
+
+  Parameters
+  ----------
+  run_mask_path : pathlib.Path
+
+  Returns
+  -------
+  findings : list of Finding
+    A warning for invalid mask values, a read error, or one SUCCESS finding.
+  '''
+  try:
+    mask_counts = pyddt_runmask.cell_count(str(run_mask_path))
+  except (OSError, RuntimeError, ValueError, TypeError) as e:
+    return [Finding(ERROR, f'Cannot read run mask: {e}', check_name='check_run_mask')]
+
+  invalid_values = {
+      value: count for value, count in mask_counts.items() if value not in (0, 1)
+  }
+  active_cells = mask_counts.get(1, 0)
+  inactive_cells = mask_counts.get(0, 0)
+
+  if invalid_values:
+    return [Finding(
+        WARNING,
+        f'Run mask has {active_cells} active cell(s), {inactive_cells} inactive '
+        f'cell(s), and invalid values {invalid_values}.',
+        check_name='check_run_mask',
+    )]
+
+  return [Finding(
+      SUCCESS,
+      f'Run mask has {active_cells} active cell(s) and {inactive_cells} inactive cell(s).',
+      check_name='check_run_mask',
+  )]
+
+
 def check_cmt_coverage(run_mask_path, veg_class_path, parameters_dir):
   '''
   Confirm that every CMT present (in the vegetation file, at an active run
@@ -341,6 +381,11 @@ def run_preflight(run_dir, input_catalog_dir=None, workflows_dir=None):
   findings += check_config_integrity(run_dir, config, input_catalog_dir, workflows_dir)
 
   io = config.get('IO', {})
+  run_mask_path = runmonitor.resolve_io_path(
+      io.get('runmask_file', ''), run_dir, input_catalog_dir, workflows_dir)
+  if run_mask_path.is_file():
+    findings += check_run_mask(run_mask_path)
+
   output_spec_path = runmonitor.resolve_io_path(
       io.get('output_spec_file', 'config/output_spec.csv'), run_dir, input_catalog_dir, workflows_dir)
   if output_spec_path.is_file():
@@ -348,7 +393,6 @@ def run_preflight(run_dir, input_catalog_dir=None, workflows_dir=None):
   else:
     findings.append(Finding(ERROR, f'output_spec.csv not found at {output_spec_path}', check_name='check_output_spec'))
 
-  run_mask_path = runmonitor.resolve_io_path(io.get('runmask_file', ''), run_dir, input_catalog_dir, workflows_dir)
   veg_class_path = runmonitor.resolve_io_path(io.get('veg_class_file', ''), run_dir, input_catalog_dir, workflows_dir)
   parameters_dir = runmonitor.resolve_io_path(io.get('parameter_dir', 'parameters/'), run_dir, input_catalog_dir, workflows_dir)
   if run_mask_path.is_file() and veg_class_path.is_file() and parameters_dir.is_dir():
