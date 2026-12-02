@@ -33,6 +33,7 @@ case $1 in
         pyddt/tests/test_general.py \
         pyddt/tests/test_outspec.py \
         pyddt/tests/test_param.py \
+        pyddt/tests/test_runmask.py \
         pyddt/tests/test_scientific_objective.py \
         pyddt/tests/test_setup_working_directory.py \
         pyddt/tests/test_test_data.py \
@@ -57,6 +58,7 @@ case $1 in
         pyddt/tests/test_general.py \
         pyddt/tests/test_outspec.py \
         pyddt/tests/test_param.py \
+        pyddt/tests/test_runmask.py \
         pyddt/tests/test_scientific_objective.py \
         pyddt/tests/test_test_data.py \
         pyddt/tests/test_testing_policy.py'
