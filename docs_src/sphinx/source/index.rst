@@ -41,6 +41,7 @@ The code is available on Github: https://github.com/uaf-arctic-eco-modeling/dvm-
    model_overview
    running_dvmdostem
    software_development_info
+   testing
    SA_UQ
    command_cheat_sheet
    common_acronyms

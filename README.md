@@ -105,7 +105,7 @@ Visualize run:
 
 ## Testing and Continuous Integration (CI)
 
-Run the fast Mechanical test tier in the same Docker environment used by CI:
+Run the Mechanical tests in the same Docker environment used by CI:
 
     $ ./scripts/test.sh mechanical --size fast --size medium
 
@@ -121,8 +121,9 @@ running it.
 
 CI also builds the Docker image, compiles the `dvmdostem` binary, and executes a
 short model run using the demo data. For more information about testing and CI,
-see the [Testing and Deployment](https://uaf-arctic-eco-modeling.github.io/dvm-dos-tem/software_development_info.html#testing-and-deployment)
-of the User Guide.
+see the [Testing chapter](https://uaf-arctic-eco-modeling.github.io/dvm-dos-tem/testing.html)
+and [Testing and Deployment](https://uaf-arctic-eco-modeling.github.io/dvm-dos-tem/software_development_info.html#testing-and-deployment)
+in the User Guide.
 
 > [!WARNING]
 > Sept 2022 - We are in the process of updating the entire documentation

@@ -7,7 +7,7 @@ Test-data bundle locally and in CI.
 ## Basic model run
 
 - **Scenario:** `pyddt/tests/test_runnable_example.py`
-- **Harness command:** `./scripts/test.sh integration`
+- **Harness command:** `./scripts/test.sh integration --size medium`
 - **Owner:** `@model-maintainers`
 - **Purpose:** Set up one enabled pixel, run all model stages for one year,
   force community type 5, and verify that the executable completes the run.

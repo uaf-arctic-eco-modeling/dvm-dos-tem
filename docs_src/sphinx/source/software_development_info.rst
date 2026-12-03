@@ -407,8 +407,9 @@ Branching and Integration Lifecycle
    ``upstream/develop`` (e.g., ``git checkout -b feature-foo upstream/develop``).
 2. **Pull Requests**: Once changes are committed and validated locally, push
    the topic branch to GitHub and open a Pull Request targeting the
-   ``develop`` branch. Automated GitHub Actions CI workflows (running smoke
-   tests and doctests) execute on the PR to ensure nothing is broken.
+   ``develop`` branch. Automated GitHub Actions CI workflows (running smoke,
+   Mechanical, and Integration tests) execute on the PR to ensure nothing is
+   broken.
 3. **Review and Merge**: Collaborators review and discuss the code on GitHub.
    Once approved and all CI checks are green, the PR is merged into
    ``develop``.
@@ -726,114 +727,18 @@ is tested with pytest; model-level scenarios run through the shared
 Docker-backed harness. The authoritative model inputs come from the immutable,
 SHA-256-pinned bundle described in ``testing-data/bundle-lock.json``.
 
-Run the required local checks from the repository root:
-
-.. code:: shell
-
-    $ ./scripts/test.sh mechanical
-    $ ./scripts/test.sh integration
-
-The same commands run in CI inside ``dvmdostem-dev``. Use
-``./scripts/test.sh coverage`` for the non-blocking focused coverage report.
-Documentation rendering does not execute model examples; executable examples
-belong in owned integration scenarios instead.
-
-The following legacy doctest notes are retained only as historical context and
-are not part of required CI validation:
+The complete testing arrangement, including labels, suites, discovery,
+registration, data bundles, and local commands, is documented in
+``testing.rst``. The shared harness is invoked with commands such as
+``./scripts/test.sh mechanical --size fast`` and
+``./scripts/test.sh integration --size medium``. Use
+``./scripts/test.sh coverage`` for non-blocking Python coverage evidence.
 
 .. warning::
 
-    Do not add new tests under ``pyddt/tests/doctests/`` or rely on the old
-    in-repository test-data paths. Migrate behavior to pytest or an owned
-    integration scenario.
-
-Testing was previously implemented for some of the Python scripts in the
-``pyddt/`` directory using the Python ``doctest`` module. The style and
-structure of tests reflects the challenges we have had getting testing
-integrated into this project. The ``doctest`` module has a nice feature that
-allows tests to be written in a literate fashion with much explanatory text.
-This allows us to hit several goals with one set of testing material:
- 
- - explanations and examples of code/script usage; 
- - testing across a wide range of encapsulation; for example some of the tests
-   are very granular unit tests of single functions in the script files, while
-   others test comprehensive behavior of entire modules and command line
-   interfaces;
- - basic regression testing.
-
-There are two primary places that the ``doctests`` will show up:
- 
- #. In the ``__docstring__`` of a given Python script or function.
- #. In a standalone markdown (.md) or reStructuredText (.rst) file with
-    specially formatted test code.
-
-The tests that are in the docstrings of a given file or function should be very
-narrow in their scope and should only check the functionality of that specific
-function, independent from everything else, whereas tests in a standalone file
-can be much broader and more flexible in their design - i.e. module level tests. 
-
-At present we have had much more luck writing the broader tests (that also serve
-as examples of usage) in stand alone files named with the following pattern:
-``pyddt/tests/doctests/doctests_*[.md | .rst]``. The files are markdown or
-reStructuredText formatted with embedded code that is executed by the
-``doctest`` module. The execution context and other ``doctest`` particulars are
-described here:
-https://docs.python.org/3/library/doctest.html#what-s-the-execution-context
-
-To run the tests that are in ``__docstring__`` s of a function or file:
-
-.. code:: shell
-
-    $ python -m doctest pyddt/src/pyddt/util/param.py   # <-- script name!
-
-.. warning::
-  
-    Note that for the most part the inline docstring tests are broken!! All the
-    recent work has been on the stand alone test files. So for now please focus
-    on running the stand alone test files.
-
-To run the tests that are in an independent file, there are two options:
-
-#. Run the tests using the ``doctest`` module directly on the file.
-#. Run the tests using ``pytest`` which has built in support for running
-   ``doctest`` tests.
-
-One advantage to using ``pytest`` is that it can automatically find all the
-``doctest`` files in a given directory and run them all in one command. This is
-very convenient for running all the tests at once. This can also be achieved 
-for the ``doctest`` module directly using a loop, as shown below. ``pytest``
-can also be controlled with command line flags to selectively run certain tests
-or control verbosity, etc. See the ``pytest`` documentation for more details:
-https://docs.pytest.org/en/7.1.x/.
-
-.. note::
-
-    The tests all assume that they will be run in the context of the project's 
-    Docker container or a development environment where the necessary
-    dependencies are installed and the paths to the demo and testing data match 
-    those in the Docker container.
-
-
-To run the tests using ``pytest``:
-
-.. code:: shell
-
-    $ pytest --doctest-glob "doctests_*" pyddt/tests/doctests/pytest 
-
-To run the tests using the ``doctest`` module directly on the file:
-
-.. code:: shell
-
-    $ python -m doctest pyddt/src/pyddt/util/param.py
-
-Or to run all the tests in the ``pyddt/tests/doctests/`` directory:
-
-.. code:: shell
-
-    for i in $(ls pyddt/tests/doctests/);
-    do
-        python -m doctest pyddt/tests/doctests/$i;
-    done
+    Do not add new tests under ``pyddt/tests/doctests/`` or rely on the retired
+    in-repository test-data paths. Retained doctests are historical archives;
+    migrate useful behavior to the supported harness.
 
 
 *******************************

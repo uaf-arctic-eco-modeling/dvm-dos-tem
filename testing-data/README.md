@@ -32,7 +32,8 @@ documented in [`expectation-manifest.md`](expectation-manifest.md).
 
 The owned executable workflows are documented in
 [`integration-scenarios.md`](integration-scenarios.md). They run through
-`./scripts/test.sh integration` and are independent of documentation rendering.
+`./scripts/test.sh integration --size medium` and are independent of
+documentation rendering.
 
 Testing ownership, quarantine, permissions, and coverage policy is documented
 in [`testing-policy.md`](testing-policy.md).
@@ -59,9 +60,13 @@ OR. The complete labelled inventory is in
 [`test-inventory.json`](test-inventory.json). `objective` and `comparison`
 remain valid suite names as their owned scenarios are added.
 
-`./scripts/test.sh integration` resolves and verifies `bundle-lock.json`, then
-uses the extracted bundle through the owned scenarios. The same lock, release,
-and SHA-256 digest are used locally and in CI.
+`./scripts/test.sh integration --size medium` resolves and verifies
+`bundle-lock.json`, then uses the extracted bundle through the owned scenarios.
+The same lock, release, and SHA-256 digest are used locally and in CI.
+
+The complete harness design, including test labels, suite selection, pytest
+collection, GoogleTest targets, and registration rules, is documented in the
+Sphinx [Testing chapter](../docs_src/sphinx/source/testing.rst).
 
 ## Adding Test Data
 
