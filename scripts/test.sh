@@ -18,6 +18,12 @@ Suites:
   full         All registered tests
   list         Show the tests selected by a suite and its filters
 
+Diagnostic command:
+  coverage     Run the Python Mechanical tests under coverage and write
+               coverage.txt and coverage.xml. Use this to inspect coverage
+               evidence after changing Python utilities; it is not a separate
+               test suite and does not enforce a percentage threshold.
+
 Filters may be repeated within an axis (OR) and combine across axes (AND):
   --category mechanical|scientific-objective|scientific-subjective
   --scope unit|component|model|workflow
