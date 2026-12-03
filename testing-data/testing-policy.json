@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "owners": {
+    "code_maintainer": "@model-maintainers"
+  },
+  "scenarios": [
+    {
+      "id": "restart-stage-workflow",
+      "path": "pyddt/tests/test_restart_run_mechanics.py",
+      "owner": "@model-maintainers"
+    },
+    {
+      "id": "basic-model-run",
+      "path": "pyddt/tests/test_runnable_example.py",
+      "owner": "@model-maintainers"
+    }
+  ],
+  "bundles": [
+    {
+      "id": "dvmdostem-standard",
+      "lock": "testing-data/bundle-lock.json",
+      "owner": "@model-maintainers"
+    }
+  ],
+  "quarantines": [],
+  "coverage": {
+    "command": "./scripts/test.sh coverage",
+    "critical_paths": [
+      "pyddt/src/pyddt/util/config.py",
+      "pyddt/src/pyddt/util/general.py",
+      "pyddt/src/pyddt/util/outspec.py",
+      "pyddt/src/pyddt/util/param.py",
+      "pyddt/src/pyddt/util/test_data.py",
+      "pyddt/src/pyddt/util/expectations.py",
+      "pyddt/src/pyddt/util/scientific_objective.py",
+      "pyddt/src/pyddt/util/comparison_artifacts.py"
+    ]
+  }
+}

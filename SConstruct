@@ -4,7 +4,7 @@
 
 import os
 import platform
-import distutils.spawn
+import shutil
 import subprocess
 
 USEOMP = False
@@ -87,7 +87,7 @@ platform_include_path = []
 platform_library_path = []
 
 # By default, attempt to find g++. Will be overwritten later if necessary.
-compiler = distutils.spawn.find_executable('g++')
+compiler = shutil.which('g++')
 print(compiler)
 
 # Determine platform and modify libraries and paths accordingly
@@ -125,7 +125,7 @@ elif platform_name == 'Darwin':
   # On OSX, using Homebrew, alternate g++ versions are installed so as not
   # to interfere with the system g++, so here, we have to set the compiler
   # to the specific version of g++ that we need.
-  compiler = distutils.spawn.find_executable('g++-4.8')
+  compiler = shutil.which('g++-4.8')
 
   platform_include_path = ['/usr/local/include']
   platform_library_path = ['/usr/local/lib']
@@ -197,7 +197,7 @@ if(USEOMP):
 
 # Modify setup for MPI, if necessary
 if(USEMPI):
-  compiler = distutils.spawn.find_executable('mpic++')
+  compiler = shutil.which('mpic++')
   print(compiler)
 
   # append src/parallel-code stuff to src_files and include_paths and libs
@@ -214,8 +214,11 @@ if(USEMPI):
 
 print("Compiler: " + compiler)
 
-GIT_SHA = subprocess.Popen('git describe --abbrev=6 --dirty --always --tags', stdout=subprocess.PIPE, shell=True).stdout.read().strip()
-compiler_flags += ' -DGIT_SHA=\\"' + str(GIT_SHA) + '\\"'
+GIT_SHA = subprocess.check_output(
+    ['git', '-c', 'safe.directory={}'.format(os.path.abspath('.')),
+     'describe', '--abbrev=6', '--dirty', '--always', '--tags'],
+    universal_newlines=True).strip()
+compiler_flags += ' -DGIT_SHA=\\"' + GIT_SHA + '\\"'
 
 #Object compilation
 object_list = Object(src_files, CXX=compiler, CPPPATH=platform_include_path,
@@ -227,4 +230,30 @@ object_list = Object(src_files, CXX=compiler, CPPPATH=platform_include_path,
 Program('dvmdostem', object_list, CXX=compiler, CPPPATH=local_include_paths,
         LIBS=platform_libs, LIBPATH=platform_library_path, 
         LINKFLAGS="-fopenmp")
+
+test_compiler_flags = compiler_flags.replace('c++11', 'c++14').replace('c++0x', 'c++14')
+test_object_list = [
+    Object('obj/TestMain.o', 'tests/cpp/TestMain.cpp', CXX=compiler,
+           CPPPATH=platform_include_path + local_include_paths,
+           CPPFLAGS=test_compiler_flags),
+    Object('obj/TEMUtilityFunctions.o', 'src/TEMUtilityFunctions.cpp',
+           CXX=compiler, CPPPATH=platform_include_path,
+           CPPFLAGS=compiler_flags),
+    Object('obj/TEMLogger.o', 'src/TEMLogger.cpp', CXX=compiler,
+           CPPPATH=platform_include_path, CPPFLAGS=compiler_flags),
+]
+test_libs = Split("""gtest
+                     netcdf
+                     boost_system
+                     boost_filesystem
+                     boost_program_options
+                     boost_thread
+                     boost_log
+                     jsoncpp
+                     pthread
+                     readline
+                     lapacke""")
+test_program = Program('dvmdostem-tests', test_object_list, CXX=compiler,
+                       LIBS=test_libs)
+Alias('test', test_program)
 #Library()

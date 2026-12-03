@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: read
-      packages: write
+      packages: read
 
     steps:
       - name: Make input catalog and workflows dir
@@ -36,9 +36,16 @@ jobs:
           mkdir -p workflows
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: source
+
+      - name: Fetch and verify pinned test-data bundle
+        working-directory: source
+        run: |
+          PYTHONPATH=pyddt/src python3 -m pyddt.util.test_data \
+            testing-data/bundle-lock.json \
+            --cache-dir "$RUNNER_TEMP/dvmdostem-test-data"
 
       - run: git fetch --prune --unshallow
         working-directory: source
@@ -79,6 +86,30 @@ jobs:
           services: dvmdostem-dev
           cwd: source
 
+      - name: Run Mechanical tests
+        run: ./scripts/test.sh mechanical --size fast --size medium
+        working-directory: source
+
+      - name: Generate non-blocking coverage evidence
+        if: always()
+        continue-on-error: true
+        run: ./scripts/test.sh coverage
+        working-directory: source
+
+      - name: Upload coverage evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: python-coverage
+          path: |
+            coverage.txt
+            coverage.xml
+          if-no-files-found: warn
+
+      - name: Run stage and restart integration tests
+        run: ./scripts/test.sh integration --size medium
+        working-directory: source
+
       - name: run help
         run: docker compose exec dvmdostem-dev dvmdostem --help
         working-directory: source
@@ -91,4 +122,3 @@ jobs:
       - name: see output
         run: |
           ls source/output
-

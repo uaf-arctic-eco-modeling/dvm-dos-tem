@@ -63,7 +63,7 @@ If you want a custom parameter seed path, you can pass an option for that:
     ...   '--input-data-path',
     ...   '/work/testing-data/standard/inputs/cru-ts40_ar5_rcp85_ncar-ccsm4_IMNAVIAT_CREEK_10x10', 
     ...   '--force',
-    ...   '--seed-parameters', '/work/testing-data/minimal/parameters/single_cmt',
+    ...   '--seed-parameters', '/work/pyddt/tests/fixtures/setup_working_directory/parameters/single_cmt',
     ...   '/tmp/test-setup_working_directory'
     ... ])
 

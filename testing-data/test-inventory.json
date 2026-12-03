@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.0",
+  "tests": [
+    {
+      "id": "python-comparison-artifacts",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_comparison_artifacts.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-config",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_config.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-expectations",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_expectations.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-general",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_general.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "unit",
+      "size": "fast"
+    },
+    {
+      "id": "python-outspec",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_outspec.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-param",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_param.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-preflight",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_preflight_time_ranges.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-runmask",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_runmask.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-scientific-objective",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_scientific_objective.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-setup-working-directory",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_setup_working_directory.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-test-data",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_test_data.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "python-testing-policy",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_testing_policy.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
+      "id": "restart-stage-workflow",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_restart_run_mechanics.py",
+      "suites": ["integration"],
+      "category": "mechanical",
+      "scope": "workflow",
+      "size": "medium"
+    },
+    {
+      "id": "runnable-example-workflow",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_runnable_example.py",
+      "suites": ["integration"],
+      "category": "mechanical",
+      "scope": "workflow",
+      "size": "medium"
+    },
+    {
+      "id": "make-googletest",
+      "kind": "target",
+      "target": "make-googletest",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "medium"
+    },
+    {
+      "id": "scons-googletest",
+      "kind": "target",
+      "target": "scons-googletest",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "medium"
+    }
+  ]
+}
