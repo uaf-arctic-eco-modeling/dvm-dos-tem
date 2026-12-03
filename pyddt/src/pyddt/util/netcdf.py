@@ -12,6 +12,62 @@ import numpy as np
 import netCDF4 as nc
 
 
+def identify_crs_variables(dataset):
+  """Identify coordinate-reference-system metadata variables by their role.
+
+  Parameters
+  ----------
+  dataset : netCDF4.Dataset or xarray.Dataset
+    Open dataset whose root variables are inspected. It is not modified.
+
+  Returns
+  -------
+  names : list of str
+    Sorted names of existing CRS metadata variables, or an empty list if
+    none are identified.
+
+  Notes
+  -----
+  Identifies variables referenced by ``grid_mapping`` attributes, including
+  expanded mappings of the form ``crs: x y other_crs: lat lon``. Also checks
+  xarray encoding entries, where decoded grid-mapping references may reside.
+  Variables with a ``grid_mapping_name`` attribute are included even when
+  unreferenced. Scalar variables carrying ``crs_wkt`` or ``spatial_ref``
+  attributes are included as a fallback for other CRS metadata conventions.
+  Coordinate names in expanded mappings are not themselves CRS variables.
+
+  Detection uses metadata rather than variable names or stored values. A
+  variable lacking these markers cannot be identified by this function.
+  Attributes on the dataset itself are not treated as variable metadata.
+  """
+  names = set()
+  variables = dataset.variables
+  for name, variable in variables.items():
+    if hasattr(variable, 'ncattrs'):
+      attributes = {key: variable.getncattr(key) for key in variable.ncattrs()}
+    else:
+      attributes = variable.attrs
+
+    dimensions = variable.dimensions if hasattr(variable, 'ncattrs') else variable.dims
+    is_scalar_crs = not dimensions and any(
+      key in attributes for key in ('crs_wkt', 'spatial_ref'))
+    if 'grid_mapping_name' in attributes or is_scalar_crs:
+      names.add(name)
+
+    references = [attributes.get('grid_mapping')]
+    if not hasattr(variable, 'ncattrs'):
+      references.append(variable.encoding.get('grid_mapping'))
+    for reference in references:
+      if not isinstance(reference, str):
+        continue
+      if ':' in reference:
+        referenced_names = re.findall(r'(?:^|\s)([^\s:]+)\s*:', reference)
+      else:
+        referenced_names = reference.split()
+      names.update(key for key in referenced_names if key in variables)
+  return sorted(names)
+
+
 def _read_comparison_values(fileA, fileB, varname):
   """Validate two NetCDF files and read their comparison variable.
 
