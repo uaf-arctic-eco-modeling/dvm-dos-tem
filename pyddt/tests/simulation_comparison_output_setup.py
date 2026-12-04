@@ -6,8 +6,9 @@
 
 import subprocess
 import glob
-import util.run_util
-import pyddt.util.netcdf as tests
+import pyddt.util.outspec as outspec
+#import util.run_util
+#import pyddt.util.netcdf as tests
 
 enable_output_set = [
   "ALD y",
@@ -79,8 +80,8 @@ enable_output_set = [
 if __name__ == '__main__':
 
   outspecs = "/work/config/output_spec.csv"
-  util.outspec.cmdline_entry([outspecs, "--empty"])
+  outspec.cmdline_entry([outspecs, "--empty"])
  
   for entry in enable_output_set:
     entry = entry.split()
-    util.outspec.cmdline_entry([outspecs, "--on", *entry])
+    outspec.cmdline_entry([outspecs, "--on", *entry])

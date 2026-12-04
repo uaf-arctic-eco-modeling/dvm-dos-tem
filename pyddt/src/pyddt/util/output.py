@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pyddt.util.general import breakdown_outfile_name
-from pyddt.util.netcdf import compare_nc_with_python
+from pyddt.util.netcdf import compare_nc_with_python, identify_crs_variables
 from pyddt.util.test import ERROR, WARNING, SUCCESS, Finding, report_findings
 
 
@@ -406,8 +406,9 @@ def load_reduced_dataframe(filepath, xidx=0, yidx=0):
   pandas.DataFrame
     Output values for the selected cell, retaining the original ``time``
     column and any layer, plant functional type, or compartment columns.
-    The spatial columns ``x``, ``y``, and ``albers_conical_equal_area`` are
-    removed. A ``year`` column is added; ``month`` is also added for monthly
+    The spatial columns ``x`` and ``y`` and CRS metadata variables
+    identified by their attributes or grid-mapping references are removed.
+    A ``year`` column is added; ``month`` is also added for monthly
     integer time and calendar dates, with January represented by 1.
 
   Notes
@@ -424,8 +425,10 @@ def load_reduced_dataframe(filepath, xidx=0, yidx=0):
   report script and may contain elements specific to it that need to
   be generalized.
   """
-  ds = xr.open_dataset(filepath)
-  ds = ds.to_dataframe()
+  # Exclude CRS metadata before scalar values are repeated across table rows.
+  with xr.open_dataset(filepath) as dataset:
+    crs_names = identify_crs_variables(dataset)
+    ds = dataset.drop_vars(crs_names).to_dataframe()
 
   #Add 0-based index column
   ds.reset_index(inplace=True)
@@ -434,8 +437,8 @@ def load_reduced_dataframe(filepath, xidx=0, yidx=0):
   ds = ds[(ds['x'] == xidx)]
   ds = ds[(ds['y'] == yidx)]
 
-  #x,y unnecessary because of single cell reduction
-  ds = ds.drop(columns=['y','x','albers_conical_equal_area'])
+  # Spatial coordinates are no longer needed after selecting a single cell.
+  ds = ds.drop(columns=['y', 'x'])
 
   #Construct separated time columns
   #A time type of int indicates stages PR, EQ, or SP

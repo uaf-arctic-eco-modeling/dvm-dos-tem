@@ -59,7 +59,7 @@ def breakdown_outfile_name(outfilepath):
   return path_prefix, varname, timeres, stage
 
 
-def merge_pngs_to_pdf(outdir, png_dir=None, pdf_name='result.pdf'):
+def merge_pngs_to_pdf(outdir, png_dir=None, pdf_name='combined_plots.pdf'):
   """Combine PNG images into a PDF report, retaining the original images.
 
   Parameters
@@ -67,12 +67,13 @@ def merge_pngs_to_pdf(outdir, png_dir=None, pdf_name='result.pdf'):
   outdir : str or os.PathLike
     Existing directory in which to write the final PDF report.
   png_dir : str or os.PathLike, optional
-    Existing directory containing the PNG images. Defaults to ``results/``
+    Existing directory containing the PNG images. Defaults to ``single_plots/``
     inside ``outdir``. An explicitly supplied relative path is interpreted
     relative to the current working directory.
   pdf_name : str, optional
-    Filename for the final report inside ``outdir``. Defaults to
-    ``result.pdf``. An existing report with this name is replaced.
+    Path for the final report, relative to ``outdir`` or absolute. Defaults
+    to ``combined_plots.pdf``. Its parent directory must exist. An existing
+    report with this name is replaced.
 
   Returns
   -------
@@ -91,7 +92,7 @@ def merge_pngs_to_pdf(outdir, png_dir=None, pdf_name='result.pdf'):
   from PIL import Image
 
   if png_dir is None:
-    png_dir = os.path.join(outdir, 'results')
+    png_dir = os.path.join(outdir, 'single_plots')
   report_path = os.path.join(outdir, pdf_name)
 
   # Convert images to PDF pages before assembling the combined report.
