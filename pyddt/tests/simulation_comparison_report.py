@@ -7,8 +7,8 @@
 ### When a topic branch is ready to be submitted as a pull request, this
 ### script should be used to produce comparison plots to evaluate
 ### the effect of the code changes on model outputs.
-### The product of this script is a file named result.pdf This should be
-### provided with the pull request.
+### The product of this script is a pdf of all the plots combined. This
+### should be provided with the pull request.
 
 
 import os
@@ -35,7 +35,7 @@ pftcolorlist = ['darkgreen','limegreen','mediumaquamarine','teal','slateblue','o
 
 ### Define all plot functions
 
-def ts_flux(simpath,simlist,vlist,sclist,clist,wlist,oname,ttl,stage):
+def ts_flux(simpath,simlist,vlist,sclist,clist,wlist,oname,ttl,stage, plot_dir='single_plots'):
   '''
   Produces flux yearly timeseries plots
   '''
@@ -85,12 +85,12 @@ def ts_flux(simpath,simlist,vlist,sclist,clist,wlist,oname,ttl,stage):
   handles, labels = ax.get_legend_handles_labels()
   plt.legend(handles[0:len(sclist)], labels[0:len(sclist)], bbox_to_anchor=anchor, loc='center left', borderaxespad=0.1, fontsize=11)
   plt.suptitle(str(ttl), fontsize=20)
-  plt.savefig(os.path.join(simpath,'results','Flux_' + oname + '.png'), dpi=300, transparent=False)
+  plt.savefig(os.path.join(simpath,plot_dir,'Flux_' + oname + '.png'), dpi=300, transparent=False)
   plt.close()
 
 
 
-def ts_stock(simpath,simlist,vlist,sclist,clist,wlist,oname,ttl,stage):
+def ts_stock(simpath,simlist,vlist,sclist,clist,wlist,oname,ttl,stage, plot_dir='single_plots'):
   '''
   Produces stock yearly timeseries plots
   '''
@@ -141,11 +141,11 @@ def ts_stock(simpath,simlist,vlist,sclist,clist,wlist,oname,ttl,stage):
   handles, labels = ax.get_legend_handles_labels()
   plt.legend(handles[0:len(sclist)], labels[0:len(sclist)], bbox_to_anchor=anchor, loc='center left', borderaxespad=0.1, fontsize=11)
   plt.suptitle(str(ttl), fontsize=20)
-  plt.savefig(os.path.join(simpath,'results','Stock_' + oname + '.png'), dpi=300, transparent=False)
+  plt.savefig(os.path.join(simpath,plot_dir,'Stock_' + oname + '.png'), dpi=300, transparent=False)
   plt.close()
 
 
-def seasonality(simpath, simlist, vlist, sclist, clist, oname, stage):
+def seasonality(simpath, simlist, vlist, sclist, clist, oname, stage, plot_dir='single_plots'):
   '''
   Produces decadal seasonal pattern plots for the given variables.
 
@@ -206,11 +206,11 @@ def seasonality(simpath, simlist, vlist, sclist, clist, oname, stage):
     cax = plt.axes([0.85, 0.1, 0.025, 0.8])
     plt.colorbar(cmap,cax=cax).set_label(label='year',rotation = 270, fontsize=12, labelpad=25)
     plt.suptitle(str(VAR) + ' Seasonal Pattern', fontsize=20)
-    plt.savefig(os.path.join(simpath,'results','Seasonality_' + VAR + '.png'), bbox_inches='tight',dpi=300, transparent=False)
+    plt.savefig(os.path.join(simpath,plot_dir,'Seasonality_' + VAR + '.png'), bbox_inches='tight',dpi=300, transparent=False)
     plt.close()
 
 
-def soilcnprofile(simpath,simlist,sclist,stage):
+def soilcnprofile(simpath,simlist,sclist,stage, plot_dir='single_plots'):
   VARlist = ['LAYERDEPTH','LAYERDZ','LAYERTYPE','SOMRAWC','SOMA','SOMPR','SOMCR','ORGN','AVLN']
   data = pd.DataFrame(columns=['scenario','year','layer'])
   for VAR in VARlist:
@@ -315,7 +315,7 @@ def soilcnprofile(simpath,simlist,sclist,stage):
   cax = plt.axes([0.85, 0.1, 0.025, 0.8])
   plt.colorbar(cmap,cax=cax).set_label(label='Soil C density (kg/m3)',rotation = 270, fontsize=12, labelpad=25)
   plt.suptitle('Total Soil Carbon Profile', fontsize=20)
-  plt.savefig(os.path.join(simpath,'results','Profile_SOILC_density.png'), bbox_inches='tight',dpi=300 ,transparent=False)
+  plt.savefig(os.path.join(simpath,plot_dir,'Profile_SOILC_density.png'), bbox_inches='tight',dpi=300 ,transparent=False)
   plt.close()
     
   norm = plt.Normalize(data['ORGN_DENS'].min(), data['ORGN_DENS'].max())
@@ -354,7 +354,7 @@ def soilcnprofile(simpath,simlist,sclist,stage):
   cax = plt.axes([0.85, 0.1, 0.025, 0.8])
   plt.colorbar(cmap,cax=cax).set_label(label='Organic N density (g/m3)',rotation = 270, fontsize=12, labelpad=25)
   plt.suptitle('Organic N Soil Profile', fontsize=20)
-  plt.savefig(os.path.join(simpath,'results','Profile_ORGN_density.png'), bbox_inches='tight',dpi=300, transparent=False)
+  plt.savefig(os.path.join(simpath,plot_dir,'Profile_ORGN_density.png'), bbox_inches='tight',dpi=300, transparent=False)
   plt.close()
 
   norm = plt.Normalize(data['AVLN_DENS'].min(), data['AVLN_DENS'].max())
@@ -392,11 +392,11 @@ def soilcnprofile(simpath,simlist,sclist,stage):
   cax = plt.axes([0.85, 0.1, 0.025, 0.8])
   plt.colorbar(cmap,cax=cax).set_label(label='Available N density (g/m3)',rotation = 270, fontsize=12, labelpad=25)
   plt.suptitle('Available N Soil Profile', fontsize=20)
-  plt.savefig(os.path.join(simpath,'results','Profile_AVLN_density.png'), bbox_inches='tight',dpi=300, transparent=False)
+  plt.savefig(os.path.join(simpath,plot_dir,'Profile_AVLN_density.png'), bbox_inches='tight',dpi=300, transparent=False)
   plt.close()
 
 
-def soilenvprofile(simpath,simlist,vlist,sclist,oname,stage):
+def soilenvprofile(simpath,simlist,vlist,sclist,oname,stage, plot_dir='single_plots'):
   STVARlist = ['LAYERDEPTH','LAYERDZ','LAYERTYPE']
   soilstruc = pd.DataFrame(columns=['scenario','year','time','layer'])
   for VAR in STVARlist:
@@ -564,7 +564,7 @@ def soilenvprofile(simpath,simlist,vlist,sclist,oname,stage):
     #plt.colorbar(cax=cax).set_label(label='Soil temp (oC))',rotation = 270, fontsize=12, labelpad=25)
     plt.colorbar(cmap,cax=cax).set_label(label=str(v),rotation = 270, fontsize=12, labelpad=25)
     plt.suptitle('Environmental Seasonal Profile - past 10 yrs', fontsize=20)
-    plt.savefig(os.path.join(simpath,'results',oname + '_' + str(v) + '_seasonal.png'), bbox_inches='tight',dpi=300, transparent=False)
+    plt.savefig(os.path.join(simpath,plot_dir,oname + '_' + str(v) + '_seasonal.png'), bbox_inches='tight',dpi=300, transparent=False)
     plt.close()
     
 #    print('plt2')
@@ -613,12 +613,12 @@ def soilenvprofile(simpath,simlist,vlist,sclist,oname,stage):
     #plt.colorbar(cax=cax).set_label(label='Soil temp (oC))',rotation = 270, fontsize=12, labelpad=25)
     plt.colorbar(cmap,cax=cax).set_label(label=str(v),rotation = 270, fontsize=12, labelpad=25)
     plt.suptitle('Environmental Annual Profile', fontsize=20)
-    plt.savefig(os.path.join(simpath,'results',oname + '_' + str(v) + '_annual.png'), bbox_inches='tight',dpi=300, transparent=False)
+    plt.savefig(os.path.join(simpath,plot_dir,oname + '_' + str(v) + '_annual.png'), bbox_inches='tight',dpi=300, transparent=False)
     plt.close()
   
 
 
-def vegdynamic(simpath,simlist,vlist,sclist,oname,stage):
+def vegdynamic(simpath,simlist,vlist,sclist,oname,stage, plot_dir='single_plots'):
   for v in vlist:
 #    print(v)
     data = pd.DataFrame()
@@ -669,13 +669,30 @@ def vegdynamic(simpath,simlist,vlist,sclist,oname,stage):
     handles, labels = ax.get_legend_handles_labels()
     plt.legend(handles[0:len(sclist)], labels[0:len(sclist)], bbox_to_anchor=anchor, loc='center left', borderaxespad=0.1, fontsize=11)
     plt.suptitle('Vegetation dynamic (seasonal maximum)', fontsize=20)
-    plt.savefig(os.path.join(simpath,'results',oname + '_' + str(v) + '_seasonal.png'), bbox_inches='tight',dpi=300, transparent=False)
+    plt.savefig(os.path.join(simpath,plot_dir,oname + '_' + str(v) + '_seasonal.png'), bbox_inches='tight',dpi=300, transparent=False)
     plt.close()
 
 
 
 def cmdline_parse(argv=None):
-  """Read report options and check that each simulation has a plot style."""
+  """Read report options and validate input and output paths.
+
+  Parameters
+  ----------
+  argv : list of str or None, optional
+    Arguments to parse. If None, use ``sys.argv[1:]``.
+
+  Returns
+  -------
+  args : argparse.Namespace
+    Report options. Relative output paths are interpreted from ``outdir``;
+    absolute paths are used directly.
+
+  Raises
+  ------
+  SystemExit
+    If help is requested, arguments are invalid, or output paths already exist.
+  """
   parser = argparse.ArgumentParser(
     formatter_class=argparse.RawDescriptionHelpFormatter,
     description="Compare simulation outputs and write plots and a PDF report.",
@@ -685,17 +702,22 @@ def cmdline_parse(argv=None):
       working directory.
 
       Example:
-        python scripts/simulation_comparison_report.py \
+        python pyddt/tests/simulation_comparison_report.py \
           --outdir /data/comparison \
           --data_dirs /data/baseline /data/late_climate \
           --scenariolist baseline "late climate" \
           --colorlist black blue --widthlist 4 2
 
-      Plots are saved in OUTDIR/results/ and the report in OUTDIR/result.pdf.
+      By default, plots are saved in OUTDIR/single_plots/ and the report in
+      OUTDIR/combined_plots.pdf. Override these with --plot_dir and --plot_pdf.
     """)
   )
   parser.add_argument('--outdir', required=True, metavar='OUTDIR',
-      help='Existing directory in which to create results/ and result.pdf.')
+      help='Existing base directory for plot and PDF output paths.')
+  parser.add_argument('--plot_dir', default='single_plots', metavar='DIR',
+      help='PNG directory, relative to --outdir or absolute (default: single_plots).')
+  parser.add_argument('--plot_pdf', default='combined_plots.pdf', metavar='PDF',
+      help='Combined PDF path, relative to --outdir or absolute (default: combined_plots.pdf).')
   parser.add_argument('--data_dirs', required=True, nargs='+', metavar='DIR',
       help='Simulation directories, each containing an output/ subdirectory.')
   parser.add_argument('--scenariolist', required=True, nargs='+', metavar='NAME',
@@ -718,10 +740,13 @@ def cmdline_parse(argv=None):
                   for name, count in counts.items()))
   if not os.path.isdir(args.outdir):
     parser.error("--outdir '{}' does not exist".format(args.outdir))
+  if os.path.abspath(os.path.join(args.outdir, args.plot_dir)) == os.path.abspath(
+      os.path.join(args.outdir, args.plot_pdf)):
+    parser.error('--plot_dir and --plot_pdf must identify different paths')
   # Protect earlier reports before creating plots or writing any new files.
   # Check both destinations because either may remain from a previous run.
   existing_paths = [os.path.join(args.outdir, name)
-                    for name in ('results', 'result.pdf')
+                    for name in (args.plot_dir, args.plot_pdf)
                     if os.path.lexists(os.path.join(args.outdir, name))]
   if existing_paths:
     parser.error('report output already exists: {}. Manually delete or move '
@@ -737,6 +762,8 @@ def cmdline_parse(argv=None):
 if __name__ == '__main__':
   args = cmdline_parse()
   outdir = args.outdir
+  plot_dir = args.plot_dir
+  plot_pdf = args.plot_pdf
   data_dirs = args.data_dirs
   scenariolist = args.scenariolist
   colorlist = args.colorlist
@@ -751,35 +778,36 @@ if __name__ == '__main__':
   ### Create all plots
   print("Generating single plots...")
 
-  os.mkdir(os.path.join(outdir,'results'))
+  os.makedirs(os.path.join(outdir, plot_dir))
+  os.makedirs(os.path.dirname(os.path.abspath(os.path.join(outdir, plot_pdf))), exist_ok=True)
 
   print("Generating timeseries flux plots...", end="", flush=True)
   VARlist=['RHSOM','GPP','NPP','LFVC','RG','RM']
-  ts_flux(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'carbon','Yearly Carbon Flux Time Series',stage)
+  ts_flux(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'carbon','Yearly Carbon Flux Time Series',stage, plot_dir=plot_dir)
 
   VARlist=['NUPTAKEST','NUPTAKELAB','NRESORPTION','NIMMOB','NETNMIN','LFVN']
-  ts_flux(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'nitrogen','Yearly Nitrogen Flux Time Series', stage)
+  ts_flux(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'nitrogen','Yearly Nitrogen Flux Time Series', stage, plot_dir=plot_dir)
 
   VARlist=['BURNSOIL2AIRC','BURNVEG2AIRC','BURNVEG2DEADC','RHDWD', 'BURNAIR2SOILN','BURNSOIL2AIRN','BURNVEG2AIRN','BURNVEG2DEADN']
-  ts_flux(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist, 'fire', 'Yearly Wildfire Flux Time Series', stage)
+  ts_flux(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist, 'fire', 'Yearly Wildfire Flux Time Series', stage, plot_dir=plot_dir)
   print("Done")
 
 
   print("Generating ts stock plots...", end="", flush=True)
   VARlist=['SHLWC','DEEPC','MINEC','SOMRAWC','SOMA','SOMPR','SOMCR','VEGC']
-  ts_stock(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist, 'carbon','Yearly Carbon Stock Time Series', stage)
+  ts_stock(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist, 'carbon','Yearly Carbon Stock Time Series', stage, plot_dir=plot_dir)
 
   VARlist=['AVLN','ORGN','VEGNSTR','NETNMIN','LFVN']
-  ts_stock(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'nitrogen','Yearly Nitrogen Stock Time Series',stage)
+  ts_stock(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'nitrogen','Yearly Nitrogen Stock Time Series',stage, plot_dir=plot_dir)
 
   VARlist=['DEADC','DWDC','DEADN','DWDN']
-  ts_stock(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'wildfire','Yearly Burned C, N Stock in Time series', stage)
+  ts_stock(outdir,data_dirs,VARlist,scenariolist,colorlist,widthlist,'wildfire','Yearly Burned C, N Stock in Time series', stage, plot_dir=plot_dir)
   print("Done")
 
 
   print("Generating seasonality plots...", end="", flush=True)
   VARlist=['GPP','RHSOM','LAI']
-  seasonality(outdir,data_dirs,VARlist,scenariolist,colorlist,'Seas_Bio',stage)
+  seasonality(outdir,data_dirs,VARlist,scenariolist,colorlist,'Seas_Bio',stage, plot_dir=plot_dir)
 
   #Commented out when EET by PFT was disabled. This will need to
   # be modified to work with ecosystem EET or wait until EET by
@@ -790,22 +818,22 @@ if __name__ == '__main__':
 
 
   print("Generating soil CN plots...", end="", flush=True)
-  soilcnprofile(outdir,data_dirs,scenariolist,stage)
+  soilcnprofile(outdir,data_dirs,scenariolist,stage, plot_dir=plot_dir)
   print("Done")
 
 
   print("Generating soil env plots...", end="", flush=True)
   VARlist=['TLAYER','VWCLAYER']
-  soilenvprofile(outdir,data_dirs,VARlist,scenariolist,'Profile',stage)
+  soilenvprofile(outdir,data_dirs,VARlist,scenariolist,'Profile',stage, plot_dir=plot_dir)
   print("Done")
 
 
   print("Generating vegetation dynamic plots...", end="", flush=True)
   VARlist=['VEGC','VEGNSTR']
-  vegdynamic(outdir,data_dirs,VARlist,scenariolist,'Veg_Dyn',stage)
+  vegdynamic(outdir,data_dirs,VARlist,scenariolist,'Veg_Dyn',stage, plot_dir=plot_dir)
   print("Done")
 
 
   print("Generating final report...")
-  merge_pngs_to_pdf(outdir);
+  merge_pngs_to_pdf(outdir, png_dir=os.path.join(outdir, plot_dir), pdf_name=plot_pdf)
   print("Done merging plots into a single report pdf")
