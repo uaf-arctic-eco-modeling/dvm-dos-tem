@@ -14,6 +14,7 @@
 
 #ifdef WITHMPI
 #include <mpi.h>
+#include <netcdf.h>
 #include <netcdf_par.h>
 #else
 #include <netcdf.h>

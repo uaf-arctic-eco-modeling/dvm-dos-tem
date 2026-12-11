@@ -2,7 +2,7 @@
 
 # Cluster module environment setup (used for shell-discovered MPI flags).
 SHELL := /bin/bash
-MODULE_SETUP_CMD := source /etc/profile.d/z00_lmod.sh && module purge && module use /mnt/exacloud/lustre/modulefiles && module load openmpi && module load dvmdostem-deps/2026-02
+MODULE_SETUP_CMD := source /etc/profile.d/z00_lmod.sh && module purge && module use /mnt/exacloud/lustre/modulefiles && module load openmpi/v4.1.x && module load dvmdostem-deps/2026-02
 
 # Add compiler flag for enabling floating point exceptions:
 # -DBSD_FPE for BSD (OSX)
@@ -16,10 +16,10 @@ OPTFLAGS ?=
 -lboost_program_options -lboost_thread -lboost_log -ljsoncpp -lpthread -lreadline -llapacke
 
 # Prefer module-exported roots if present; otherwise fall back to SW.
-SW ?= /mnt/exacloud/lustre/software
-BOOST_PREFIX  ?= $(if $(BOOST_ROOT),$(BOOST_ROOT),$(SW)/boost/1.80.0)
+SW ?= /mnt/exacloud/cchang_woodwellclimate_org/software
+BOOST_PREFIX  ?= $(if $(BOOST_ROOT),$(BOOST_ROOT),/mnt/exacloud/lustre/software/boost/1.80.0)
 HDF5_PREFIX   ?= $(if $(HDF5_ROOT),$(HDF5_ROOT),$(SW)/hdf5/1.10.9)
-NETCDF_PREFIX ?= $(if $(NETCDF_ROOT),$(NETCDF_ROOT),$(SW)/netcdf-c/4.4.1.1)
+NETCDF_PREFIX ?= $(if $(NETCDF_ROOT),$(NETCDF_ROOT),$(SW)/netcdf-c/4.9.2)
 
 # Inject include/lib paths used by your existing Makefile variables
 SITE_SPECIFIC_INCLUDES += -I$(BOOST_PREFIX)/include -I$(HDF5_PREFIX)/include -I$(NETCDF_PREFIX)/include -I/usr/include/jsoncpp
