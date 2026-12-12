@@ -164,10 +164,7 @@ void Thermokarst::initiate(int year) {
   tkdata->clearing();
   BOOST_LOG_SEV(glg, debug) << tkdata->report_to_string("After ThermokarstData::clearing(..)");
 
-  // What do we want this to be called / do?
-  // changing burn to thermokarst, referring to OL soil
-  // lost through thermokarst disturbance (either slump or
-  // detachment).
+  // Depth of soil lost through slumping
   double thermokarstdepth = getThermokarstSoilRemoval(year);
   
   BOOST_LOG_SEV(glg, debug) << tkdata->report_to_string("After Thermokarst::getThermokarstSoilthick(..)");
@@ -212,10 +209,6 @@ void Thermokarst::initiate(int year) {
       }
 
       totbotdepth += cd->m_soil.dz[il];
-
-      // remember to check that ilsolc/n are appropriately
-      // scaled with min_retain_scaler
-      // AND roots below
 
       double ilsolc =  bdall->m_sois.rawc[il] + bdall->m_sois.soma[il] +
                        bdall->m_sois.sompr[il] + bdall->m_sois.somcr[il];
@@ -356,8 +349,6 @@ void Thermokarst::initiate(int year) {
   //Setting relative organic layer removed (rolr) value
   tkdata->thermokarst_soid.rolr = tkdata->thermokarst_soid.removal_thickness / totbotdepth;
 
-  // needs to re-do the soil rootfrac for each pft which was modified above
-  //   (in burn soil layer)
   BOOST_LOG_SEV(glg, info) << "Re-do the soil root fraction for each PFT modified by thermokarst?";
   for (int ip = 0; ip < NUM_PFT; ip++) {
     double rootfracsum = 0.0;
@@ -372,6 +363,7 @@ void Thermokarst::initiate(int year) {
   }
 
   // all woody debris will burn out - Do we assume this is lost through mudflow or detachment?
+  //  ADD TO EXPORT C / N POOL
   BOOST_LOG_SEV(glg, info) << "Handle lost woody debris...";
   double wdebrisc = bdall->m_sois.wdebrisc; //
   double wdebrisn = bdall->m_sois.wdebrisn; //
@@ -609,7 +601,7 @@ void Thermokarst::getThermokarstAbgVegetation(const int ipft, const int year) {
   // r_dead2ag_cn is fraction of PFT vegetation killed
   // this->r_dead2ag_cn = firpar.fvdead[exp_severity_idx][ipft];
   // changed to fraction of vegetation killed due to slump
-  this->veg_kill_frac = 0.0;
+  this->veg_kill_frac = 0.99;
 
   
   // this->r_live_cn = 1.0 - this->r_thermokarst2ag_cn - this->r_dead2ag_cn;

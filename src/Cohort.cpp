@@ -848,9 +848,9 @@ void Cohort::updateMonthly_Dsb(const int & yrind, const int & currmind, std::str
   
   if(md->get_thermokarst_module()){
     updateMonthly_Thermokarst(yrind, currmind, stage);
-    cd.drainage_type = 1;
-    md->set_runon_status(true);
-    md->set_groundwater_status(true);
+    // cd.drainage_type = 1;
+    // md->set_runon_status(true);
+    // md->set_groundwater_status(true);
   }
   
   //updateMonthly_Flood(...)
@@ -864,11 +864,11 @@ void Cohort::updateMonthly_Dsb(const int & yrind, const int & currmind, std::str
     cd.dsbinterpolation = true;
     // hardcoded switch to poorly-drained (provided input is not already set to 1).
     // could add gradual change of baseflow (1-0) in dsb interpolation?
-    cd.drainage_type = 1;
+    // cd.drainage_type = 0;
     // turn-on ch4 after disturbance has occurred.
     // md->set_ch4_module(true); Needs to be on otherwise inputs are not loaded!
-    md->set_runon_status(true);
-    md->set_groundwater_status(true);
+    // md->set_runon_status(true);
+    // md->set_groundwater_status(false);
   }
 }
 
@@ -959,7 +959,14 @@ void Cohort::updateMonthly_Thermokarst(const int & year, const int & midx, std::
 
     // removing half the maximum thaw depth or previous years ald to account
     // for some residual organic material
-    double thaw = max(ground.getThawDepth(), edall->prev_year_ald) * 0.5;
+    double thaw = max(ground.getThawDepth(), edall->prev_year_ald);
+    // Take the deeper of thaw, previous year ALD or organic layer
+    if (ground.lstdeepl){
+      thaw = max(thaw, ground.lstdeepl->z+ground.lstdeepl->dz);
+    }
+    else if (ground.lstshlwl){
+      thaw = max(thaw, ground.lstshlwl->z+ground.lstshlwl->dz);
+    }
  
     // Calculate the total water and ice in the layers down to 
     // thaw (thermokarst removal depth) for redistribution after
@@ -982,24 +989,6 @@ void Cohort::updateMonthly_Thermokarst(const int & year, const int & midx, std::
     // Calculating ground ice fraction from inputs
     double ground_ice_fraction = cd.ground_ice_percentage * 0.01;
 
-
-    /*
-    
-    
-    ground_ice_fraction = ground_ice_percentage/100
-    excess_ice = ground_ice_fraction - ice (by layer)
-
-    
-
-    add to layer loop
-
-        // This should be from an input file
-    // Prescribing the maximum ice content in soils for this gridcell
-    double excess_ice_fraction = 0.75;
-    // Calculate ice mass to compare with ice content in thawed layers
-    double excess_ice_mass = excess_ice_fraction * thaw  * DENICE; //[kg/m2] == mm;
-    
-    */
     // defining excess ice and ground ice mass to be calculated based on each layer 
     // ice contents and ground ice input
     double excess_ice = 0.0;
@@ -1028,8 +1017,6 @@ void Cohort::updateMonthly_Thermokarst(const int & year, const int & midx, std::
         break;
       }
     }
-    std::cout << "ground ice mass: " << ground_ice_fraction * DENICE * thaw << "\n";
-    std::cout << "thaw water mass: " << thaw_water << "\n";
 
     BOOST_LOG_SEV(glg, debug) << "There is " << thaw_water << "kg/m^2 water equivalent (ice + liq) in the Thermokarst removal depth, with excess ice estimation.\n";
 

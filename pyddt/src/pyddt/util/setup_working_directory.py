@@ -177,6 +177,7 @@ def cmdline_run(args):
   config['IO']['proj_exp_fire_file']   = os.path.join(input_data_path, 'projected-explicit-fire.nc')
   config['IO']['hist_exp_thermokarst_file']   = os.path.join(input_data_path, 'historic-explicit-thermokarst.nc')
   config['IO']['proj_exp_thermokarst_file']   = os.path.join(input_data_path, 'projected-explicit-thermokarst.nc')
+  config['IO']['ground_ice_file']   = os.path.join(input_data_path, 'ground-ice.nc')
 
   # Make sure calibration data ends up in a directory that is named the same
   # as your new working directory.
@@ -205,6 +206,7 @@ def cmdline_run(args):
     "proj_exp_fire_file",
     "hist_exp_thermokarst_file",
     "proj_exp_thermokarst_file",
+    "ground_ice_file",
     "topo_file",
     "runmask_file",
 

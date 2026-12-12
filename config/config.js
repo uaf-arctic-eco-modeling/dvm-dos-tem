@@ -25,6 +25,7 @@
     "proj_exp_fire_file": "demo-data/cru-ts40_ar5_rcp85_ncar-ccsm4_toolik_field_station_10x10/projected-explicit-fire.nc",
     "hist_exp_thermokarst_file": "demo-data/cru-ts40_ar5_rcp85_ncar-ccsm4_toolik_field_station_10x10/historic-explicit-thermokarst.nc",
     "proj_exp_thermokarst_file": "demo-data/cru-ts40_ar5_rcp85_ncar-ccsm4_toolik_field_station_10x10/projected-explicit-thermokarst.nc",
+    "ground_ice_file": "demo-data/cru-ts40_ar5_rcp85_ncar-ccsm4_toolik_field_station_10x10/ground_ice.nc",
     "output_dir":         "output/",
     "restart_from":       "", // default
     "output_spec_file":   "config/output_spec.csv",
