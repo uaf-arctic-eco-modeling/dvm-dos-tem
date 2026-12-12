@@ -795,7 +795,7 @@ class Sensitivity(pyddt.drivers.basedriver.BaseDriver):
     # Adjust run mask for appropriate pixel
     pyddt.util.runmask.cmdline_entry([
       '--reset',
-      '--yx',self.PXy, self.PXx,
+      '--yx', str(self.PXy), str(self.PXx),
       '{}/run-mask.nc'.format(sample_specific_folder)
     ])
 

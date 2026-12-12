@@ -83,6 +83,15 @@
       "size": "fast"
     },
     {
+      "id": "python-sensitivity",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_sensitivity.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
       "id": "climate-driving-objective",
       "kind": "pytest",
       "path": "pyddt/tests/test_scientific_objective_input.py",
@@ -122,6 +131,15 @@
       "id": "restart-stage-workflow",
       "kind": "pytest",
       "path": "pyddt/tests/test_restart_run_mechanics.py",
+      "suites": ["integration"],
+      "category": "mechanical",
+      "scope": "workflow",
+      "size": "medium"
+    },
+    {
+      "id": "sensitivity-setup-workflow",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_sensitivity_setup.py",
       "suites": ["integration"],
       "category": "mechanical",
       "scope": "workflow",
