@@ -38,6 +38,15 @@
       "size": "fast"
     },
     {
+      "id": "python-madstem",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_madstem.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
       "id": "python-outspec",
       "kind": "pytest",
       "path": "pyddt/tests/test_outspec.py",
@@ -140,6 +149,15 @@
       "id": "sensitivity-setup-workflow",
       "kind": "pytest",
       "path": "pyddt/tests/test_sensitivity_setup.py",
+      "suites": ["integration"],
+      "category": "mechanical",
+      "scope": "workflow",
+      "size": "medium"
+    },
+    {
+      "id": "madstem-workflow",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_madstem_workflow.py",
       "suites": ["integration"],
       "category": "mechanical",
       "scope": "workflow",
