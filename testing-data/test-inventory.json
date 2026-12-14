@@ -155,6 +155,15 @@
       "size": "medium"
     },
     {
+      "id": "sensitivity-calib-mode-workflow",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_sensitivity_calib_mode.py",
+      "suites": ["integration"],
+      "category": "mechanical",
+      "scope": "workflow",
+      "size": "medium"
+    },
+    {
       "id": "madstem-workflow",
       "kind": "pytest",
       "path": "pyddt/tests/test_madstem_workflow.py",
