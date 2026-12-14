@@ -27,3 +27,26 @@ Run the scenario directly inside the development container with:
 ```bash
 pytest -q pyddt/tests/test_runnable_example.py
 ```
+
+## Sensitivity analysis example
+
+- **Scenario:** `pyddt/tests/test_sensitivity_example.py`
+- **Harness command:** `./scripts/test.sh integration --size medium`
+- **Owner:** `@model-maintainers`
+- **Purpose:** Execute the documented Sensitivity example with one sample and
+  verify that its setup artifacts and sample-specific run directory are
+  created.
+- **Bundle:** `dvmdostem-standard` release `v0.1.0`
+- **Bundle digest:**
+  `baf24a515e432f9eb6b9c133a04be893487f1018ab8272be056597d8f9628f64`
+- **Input path inside the bundle:** `data/apex_2km_buffer`
+
+This scenario intentionally runs the example in setup-only mode. Model
+execution and Sensitivity output validation are covered by the dedicated
+Sensitivity integration scenarios.
+
+Run the scenario directly inside the development container with:
+
+```bash
+pytest -q pyddt/tests/test_sensitivity_example.py
+```

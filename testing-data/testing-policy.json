@@ -15,6 +15,11 @@
       "owner": "@model-maintainers"
     },
     {
+      "id": "sensitivity-example",
+      "path": "pyddt/tests/test_sensitivity_example.py",
+      "owner": "@model-maintainers"
+    },
+    {
       "id": "climate-driving-objective",
       "path": "pyddt/tests/test_scientific_objective_input.py",
       "owner": "@model-maintainers"
