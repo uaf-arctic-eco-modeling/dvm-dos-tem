@@ -56,6 +56,7 @@ The code is available on Github: https://github.com/uaf-arctic-eco-modeling/dvm-
     prelude
     examples_and_tutorials/basic_model_run
     examples_and_tutorials/example_experiment_0
+    examples_and_tutorials/sensitivity_analysis
     examples_and_tutorials/data_summary_processing
     examples_and_tutorials/plotting_discussion
     examples_and_tutorials/manual_calibration
