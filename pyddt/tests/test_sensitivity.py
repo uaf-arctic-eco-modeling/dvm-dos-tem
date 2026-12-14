@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from pyddt.drivers.sensitivity import Sensitivity
+from pyddt.drivers.sensitivity import params_from_seed
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -74,6 +75,97 @@ def test_design_experiment_creates_bounded_sample_matrix(tmp_path):
     assert driver.sample_matrix[column].between(
         parameter["bounds"][0], parameter["bounds"][1]
     ).all()
+
+
+def test_params_from_seed_builds_initial_values_and_bounds():
+  assert params_from_seed(
+      str(PARAMETER_PATH),
+      ["rhq10", "cmax"],
+      [None, 1],
+      [0.4, 0.1],
+      5,
+  ) == [
+      {
+          "name": "rhq10",
+          "bounds": [1.2, 2.8],
+          "initial": 2.0,
+          "cmtnum": 5,
+          "pftnum": None,
+      },
+      {
+          "name": "cmax",
+          "bounds": [3.1347, 3.8313],
+          "initial": 3.483,
+          "cmtnum": 5,
+          "pftnum": 1,
+      },
+  ]
+
+
+def test_design_experiment_supports_lhc_mixed_parameters(tmp_path):
+  driver = Sensitivity(config=_config())
+  driver.set_work_dir(str(tmp_path / "sensitivity"))
+
+  driver.design_experiment(
+      5,
+      4,
+      params=["cmax", "rhq10", "nfall(1)"],
+      pftnums=[1, None, 3],
+      sampling_method="lhc",
+  )
+
+  assert driver.sample_matrix.shape == (5, 3)
+  assert list(driver.sample_matrix.columns) == [
+      "cmax_pft1",
+      "rhq10",
+      "nfall(1)_pft3",
+  ]
+  for parameter in driver.params:
+    column = (
+        parameter["name"]
+        if parameter["pftnum"] is None
+        else "{}_pft{}".format(parameter["name"], parameter["pftnum"])
+    )
+    assert driver.sample_matrix[column].between(
+        parameter["bounds"][0], parameter["bounds"][1]
+    ).all()
+
+
+def test_design_experiment_expands_a_parameter_across_all_pfts(tmp_path):
+  driver = Sensitivity(config=_config())
+  driver.set_work_dir(str(tmp_path / "sensitivity"))
+
+  driver.design_experiment(
+      5,
+      6,
+      params=["cmax"],
+      pftnums=[list(range(7))],
+      sampling_method="uniform",
+  )
+
+  assert list(driver.sample_matrix.columns) == [
+      "cmax_pft{}".format(pft_number) for pft_number in range(7)
+  ]
+
+
+def test_explicit_parameter_bounds_override_seed_bounds(tmp_path):
+  driver = Sensitivity(
+      config={
+          **_config(),
+          "cmtnum": 6,
+          "params": ["nmax", "krb(0)"],
+          "pftnums": [0, 1],
+          "p_bounds": [[-100, 200], [-50, 50]],
+      }
+  )
+  driver.set_work_dir(str(tmp_path / "sensitivity"))
+
+  assert [parameter["bounds"] for parameter in driver.params] == [
+      [-100, 200],
+      [-50, 50],
+  ]
+  assert driver.sample_matrix["nmax_pft0"].between(-100, 200).all()
+  assert driver.sample_matrix["krb(0)_pft1"].between(-50, 50).all()
 
 
 def test_design_experiment_rejects_nonempty_working_directory(tmp_path):
