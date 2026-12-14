@@ -1,6 +1,8 @@
 import datetime
 import json
 import pathlib
+import subprocess
+import sys
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -79,3 +81,39 @@ def test_test_inventory_has_unique_owned_paths_and_valid_labels():
         assert test["size"] in valid_sizes
         if test["kind"] == "pytest":
             assert (REPO_ROOT / test["path"]).is_file()
+
+
+def test_test_inventory_list_includes_suite_column():
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts/test_inventory.py"),
+            "list",
+            "--suite",
+            "mechanical",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    lines = result.stdout.splitlines()
+    assert lines[0].split()[:4] == ["ID", "KIND", "PATH", "/"]
+    assert "SUITE" in lines[0]
+    assert "python-config" in result.stdout
+    assert "mechanical" in result.stdout
+
+    objective_result = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts/test_inventory.py"),
+            "list",
+            "--suite",
+            "objective",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "sci-obj" in objective_result.stdout
+    assert "scientific-objective" not in objective_result.stdout

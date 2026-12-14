@@ -55,17 +55,28 @@ def main(argv=None):
         "No tests matched suite={} filters={}".format(args.suite, filters))
 
   if args.command == "list":
+    category_labels = {
+        "scientific-objective": "sci-obj",
+    }
     rows = [
         (
             test["id"],
             test["kind"],
             test.get("path", test.get("target")),
-            test["category"],
+            ",".join(test["suites"]),
+            category_labels.get(test["category"], test["category"]),
             "{}/{}".format(test["scope"], test["size"]),
         )
         for test in selected
     ]
-    headers = ("ID", "KIND", "PATH / TARGET", "CATEGORY", "SCOPE / SIZE")
+    headers = (
+        "ID",
+        "KIND",
+        "PATH / TARGET",
+        "SUITE",
+        "CATEGORY",
+        "SCOPE / SIZE",
+    )
     widths = [
         max(len(header), *(len(row[index]) for row in rows))
         for index, header in enumerate(headers)
