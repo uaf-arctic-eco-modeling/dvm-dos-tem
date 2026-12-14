@@ -164,6 +164,15 @@
       "size": "medium"
     },
     {
+      "id": "sensitivity-pft-compartment-workflow",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_sensitivity_pft_compartment.py",
+      "suites": ["integration"],
+      "category": "mechanical",
+      "scope": "workflow",
+      "size": "medium"
+    },
+    {
       "id": "madstem-workflow",
       "kind": "pytest",
       "path": "pyddt/tests/test_madstem_workflow.py",

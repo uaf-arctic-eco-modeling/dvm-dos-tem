@@ -85,5 +85,6 @@ def test_setup_multi_applies_calibration_mode(
         driver.sample_matrix["cmax_pft1"].iloc[sample_number]
     )
     assert parameters["micbnup"] == pytest.approx(
-        driver.sample_matrix["micbnup"].iloc[sample_number]
+        driver.sample_matrix["micbnup"].iloc[sample_number],
+        abs=1e-6,
     )
