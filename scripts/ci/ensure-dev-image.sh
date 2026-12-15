@@ -4,10 +4,27 @@
 #
 # Ensures that locally-tagged `cpp-dev:$V_TAG` and `dvmdostem-dev:$V_TAG`
 # images exist (the tags docker-compose.yml expects), reusing a cached image
-# from GHCR keyed on the content of the files that actually affect the image
-# (Dockerfile, requirements) instead of rebuilding from scratch on every CI
-# run. $V_TAG itself (git describe output) changes on nearly every commit, so
-# it is unsuitable as a cache key -- that's what this script works around.
+# archive from GitHub Actions or a dependency-tagged image from GHCR. Both
+# caches are keyed on the content of the files that actually affect the image
+# (Dockerfile, requirements). $V_TAG itself (git describe output) changes on
+# nearly every commit, so it is unsuitable as a cache key -- that's what this
+# script works around.
+#
+# GitHub Actions supplies DEV_IMAGE_TAR and owns the persistent Actions-cache
+# restore/save lifecycle. This script does not create a cache entry itself:
+# it loads a restored archive when present, and writes a new archive on a miss
+# so the actions/cache post-step can save it after a successful job. Therefore,
+# a successful build can serve later jobs in the same workflow and eligible
+# later workflow runs even if publishing the GHCR image fails.
+#
+# The image lookup order is:
+#   1. restored DEV_IMAGE_TAR archive
+#   2. dependency-tagged image in GHCR
+#   3. local Docker build
+#
+# A missing GHCR manifest is an expected cache miss, not by itself a failure.
+# The script then builds the image and creates the local V_TAG alias expected
+# by docker-compose.
 #
 # Usage:
 #   scripts/ci/ensure-dev-image.sh [target]

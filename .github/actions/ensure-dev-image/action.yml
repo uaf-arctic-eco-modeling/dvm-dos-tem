@@ -1,3 +1,18 @@
+#
+# Cache flow:
+#
+# 1. Compute a stable key from the files and runner identity that affect the
+#    image. Ordinary source changes do not change this key.
+# 2. Restore the Docker image archive from the persistent GitHub Actions cache.
+# 3. Run scripts/ci/ensure-dev-image.sh, which tries the restored archive,
+#    GHCR, and finally a local Docker build.
+# 4. On a cache miss, the shell script creates the archive. actions/cache saves
+#    it automatically after this job completes successfully.
+#
+# The Actions cache is not limited to one runner or workflow run. Later jobs
+# and eligible later workflow runs can restore the same key. GHCR remains a
+# separate shared fallback and publishing location.
+
 name: Ensure dev image
 description: >
   Loads the dev image from the GitHub Actions cache or GHCR, building it only
@@ -29,8 +44,8 @@ runs:
         echo "key=dev-image-${H}" >> "$GITHUB_OUTPUT"
 
     - name: Restore dev image cache
-      # actions/cache restores this archive before the helper runs and saves a
-      # newly-created archive after a cache miss completes successfully.
+      # This cache is persistent across eligible jobs and workflow runs. A
+      # cache hit prevents the helper from contacting GHCR or building locally.
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/dev-image.tar.gz
