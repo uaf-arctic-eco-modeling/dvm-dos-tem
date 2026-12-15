@@ -737,8 +737,8 @@ registration, data bundles, and local commands, is documented in
 .. warning::
 
     Do not add new tests under ``pyddt/tests/doctests/`` or rely on the retired
-    in-repository test-data paths. Retained doctests are historical archives;
-    migrate useful behavior to the supported harness.
+    in-repository test-data paths. The former doctest archives have been
+    retired; migrate useful behavior to the supported harness.
 
 
 *******************************

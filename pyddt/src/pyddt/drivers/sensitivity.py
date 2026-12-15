@@ -1481,16 +1481,3 @@ class Sensitivity(pyddt.drivers.basedriver.BaseDriver):
       savename = os.path.join(self.work_dir, "sample_matrix_distributions.png")
       print(f"Saving plot {savename}")
       plt.savefig(savename)
-
-if __name__ == '__main__':
-  import doctest
-  doctest.testmod()
-  
-  # For some reason if the exteral testfile is run here as well as the testmod()
-  # function, the external test file fails! The external testfile runs fine on
-  # its own, (e.g.: python -m doctest doctests_Sensitivity.py) and if you run 
-  # the external testfile here by itself (without also calling 
-  # doctest.testmod()) then it works. But if you run both of them here, then 
-  # a couple of the tests in the external testfile fail??? So commenting out
-  # for now.
-  #doctest.testfile("doctests_Sensitivity.md")
