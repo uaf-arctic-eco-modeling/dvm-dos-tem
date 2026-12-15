@@ -1,0 +1,48 @@
+name: Ensure dev image
+description: >
+  Loads the dev image from the GitHub Actions cache or GHCR, building it only
+  if neither has it. The Actions cache is keyed on the same content hash as the
+  GHCR tag, and works even when the workflow token cannot push to GHCR.
+inputs:
+  github-token:
+    description: Token for GHCR login
+    required: true
+  working-directory:
+    description: Checkout directory of the repository
+    default: source
+outputs:
+  deps_tag:
+    description: Content-hashed tag of the ensured image
+    value: ${{ steps.ensure.outputs.deps_tag }}
+runs:
+  using: composite
+  steps:
+    - name: Compute dev image cache key
+      id: key
+      # Keep this input list and UID/GID calculation identical to
+      # ensure-dev-image.sh. The resulting key must identify every input that
+      # can change the built image while ignoring ordinary source changes.
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        H="$( (cat Dockerfile requirements_general_dev.txt requirements_mapping.txt; echo "$(id -u):$(id -g)") | sha256sum | cut -c1-16)"
+        echo "key=dev-image-${H}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore dev image cache
+      # actions/cache restores this archive before the helper runs and saves a
+      # newly-created archive after a cache miss completes successfully.
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/dev-image.tar.gz
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Build or reuse image
+      id: ensure
+      # The helper checks the restored archive first, then GHCR, and finally
+      # builds the image. DEV_IMAGE_TAR lets it populate this cache on a miss.
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        DEV_IMAGE_TAR: ${{ runner.temp }}/dev-image.tar.gz
+      run: bash scripts/ci/ensure-dev-image.sh dev
