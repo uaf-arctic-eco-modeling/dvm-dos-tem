@@ -74,6 +74,15 @@
       "size": "fast"
     },
     {
+      "id": "python-qcal",
+      "kind": "pytest",
+      "path": "pyddt/tests/test_qcal.py",
+      "suites": ["mechanical"],
+      "category": "mechanical",
+      "scope": "component",
+      "size": "fast"
+    },
+    {
       "id": "python-runmask",
       "kind": "pytest",
       "path": "pyddt/tests/test_runmask.py",
