@@ -100,11 +100,11 @@ and plot artifacts; they do not change expectation manifests as a side effect.
 See ``testing-data/README.md``, ``testing-data/expectation-manifest.md``, and
 ``testing-data/integration-scenarios.md`` for the detailed contracts.
 
-Legacy doctests
+Former doctests
 ===============
 
 Do not add new tests under ``pyddt/tests/doctests/`` or depend on the retired
-``testing-data/minimal`` and ``testing-data/standard`` directories. Retained
-doctest files are historical archives. Migrate useful behavior to pytest,
+``testing-data/minimal`` and ``testing-data/standard`` directories. The former
+doctest archives have been removed. Migrate useful behavior to pytest,
 GoogleTest, or an owned executable scenario and register the replacement in
 the inventory.

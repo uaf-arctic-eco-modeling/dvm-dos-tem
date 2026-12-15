@@ -1,6 +1,6 @@
 ---
 name: pyddt-style
-description: 'Write or review Python code for the pyddt package (dvm-dos-tem/pyddt) in its established style. Use when adding/editing modules under pyddt/src/pyddt (util, drivers, viewers, calibration), adding a new CLI tool/entry point, exposing a function as both an importable API and a command line script, or writing markdown doctests under pyddt/tests/doctests. Covers indentation, docstrings, imports, the cmdline_define/parse/run/entry/main CLI pattern, pyproject.toml wiring, and standalone-vs-docker code boundaries.'
+description: 'Write or review Python code for the pyddt package (dvm-dos-tem/pyddt) in its established style. Use when adding/editing modules under pyddt/src/pyddt (util, drivers, viewers, calibration), adding a new CLI tool/entry point, exposing a function as both an importable API and a command line script, or writing pytest tests under pyddt/tests. Covers indentation, docstrings, imports, the cmdline_define/parse/run/entry/main CLI pattern, pyproject.toml wiring, and standalone-vs-docker code boundaries.'
 ---
 
 # pyddt Style
@@ -155,7 +155,7 @@ Rules:
   logic directly in `cmdline_run`. This is what keeps the module usable as a
   library, not just a script.
 - Keep `main(argv=None)` as the thin wrapper used by the `pyproject.toml`
-  entry point, and `cmdline_entry` as the testable wrapper used by doctests.
+  entry point, and `cmdline_entry` as the testable wrapper used by pytest.
 - After adding a new CLI module, wire it into `pyproject.toml`'s
   `[project.scripts]` table following the existing `pyddt-<name> =
   "pyddt.<subpackage>.<module>:main"` naming (e.g. `pyddt-runmask =
@@ -164,21 +164,14 @@ Rules:
   and `argparse.RawDescriptionHelpFormatter` so the dedented text renders as
   written.
 
-## Doctests
+## Testing CLI-facing functionality
 
-New or changed CLI-facing functionality should get/update a markdown doctest
-under `pyddt/tests/doctests/<area>.<module>.md` (e.g.
-`tests/doctests/util.runmask.md`). Pattern:
-
-- Import the module, set up any temp files/dirs needed (`/tmp/test...`,
-  copying from `testing-data/inputs/...`), demonstrate the plain API, then
-  demonstrate the CLI path via
-  `pyddt.<module>.cmdline_run(pyddt.<module>.cmdline_parse([...]))` and assert
-  on its `0`/non-zero return and resulting side effects.
-- Prose between doctest blocks should note that the doctest style favors
-  calling `cmdline_parse`/`cmdline_run` directly for testability, while normal
-  users would invoke the installed console script (e.g. `$ pyddt-runmask
-  --help`).
+New or changed CLI-facing functionality should get focused pytest coverage
+under `pyddt/tests/`. Import the module, set up any temporary files or
+fixtures needed, exercise the plain API and the CLI path via
+`pyddt.<module>.cmdline_run(pyddt.<module>.cmdline_parse([...]))`, and assert
+on the return code and resulting side effects. Normal users should still be
+able to invoke the installed console script (e.g. `$ pyddt-runmask --help`).
 
 ## When reviewing/editing existing files
 
