@@ -55,18 +55,20 @@ jobs:
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
           echo "Release tag determined as: ${TAG}"
 
-      - name: Ensure dev image and build binary
+      - name: Load dev image
+        env:
+          V_TAG: ${{ steps.release-tag.outputs.tag }}
+        uses: ./source/.github/actions/ensure-dev-image
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build binary in container
         working-directory: source
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V_TAG: ${{ steps.release-tag.outputs.tag }}
+          DDT_INPUT_CATALOG: ${{ github.workspace }}/input-catalog
+          DDT_WORKFLOWS: ${{ github.workspace }}/workflows
         run: |
-          export V_TAG="${RELEASE_TAG}"
-          export DDT_INPUT_CATALOG="$GITHUB_WORKSPACE"/input-catalog
-          export DDT_WORKFLOWS="$GITHUB_WORKSPACE"/workflows
-
-          # Ensure dev image is available
-          bash scripts/ci/ensure-dev-image.sh dev
-
           # Compile binary inside container
           docker compose up -d dvmdostem-dev
           docker compose exec dvmdostem-dev make

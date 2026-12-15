@@ -18,6 +18,9 @@
 #   GITHUB_REPOSITORY - "owner/repo", set automatically in GitHub Actions
 #   GITHUB_ACTOR      - set automatically in GitHub Actions
 #   GITHUB_TOKEN      - needs packages:write to push, packages:read to pull
+#   DEV_IMAGE_TAR     - optional path to a `docker save` tarball of the dev image,
+#                       used as a fallback cache (e.g. via actions/cache) when the
+#                       GHCR image is unavailable or cannot be pushed
 
 set -euo pipefail
 
@@ -43,15 +46,30 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
 fi
 
 if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+  # Login is needed both to pull an existing private package and to publish a
+  # newly-built image. The workflow may still continue if a later push fails.
   echo "${GITHUB_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 fi
 
 case "${TARGET}" in
   dev)
-    if docker pull "${REGISTRY}/dvmdostem-dev:${DEPS_TAG}"; then
+    # Prefer the workflow-level tarball cache. It avoids a network pull and
+    # still works when the workflow token cannot read or write GHCR.
+    if [[ -n "${DEV_IMAGE_TAR:-}" && -s "${DEV_IMAGE_TAR}" ]] \
+        && gzip -dc "${DEV_IMAGE_TAR}" | docker load \
+        && docker image inspect "dvmdostem-dev:${DEPS_TAG}" >/dev/null 2>&1; then
+      echo "Cache hit -- loaded dev image from ${DEV_IMAGE_TAR}."
+      docker tag "dvmdostem-dev:${DEPS_TAG}" "dvmdostem-dev:${V_TAG}"
+    # GHCR is the shared cache for other runners and workflow runs. The
+    # dependency tag is stable until image inputs or the runner UID/GID change.
+    elif docker pull "${REGISTRY}/dvmdostem-dev:${DEPS_TAG}"; then
       echo "Cache hit -- reusing published dev image, skipping build."
-      docker tag "${REGISTRY}/dvmdostem-dev:${DEPS_TAG}" "dvmdostem-dev:${V_TAG}"
+      docker tag "${REGISTRY}/dvmdostem-dev:${DEPS_TAG}" "dvmdostem-dev:${DEPS_TAG}"
+      docker tag "dvmdostem-dev:${DEPS_TAG}" "dvmdostem-dev:${V_TAG}"
     else
+      # Neither cache contained the dependency-tagged image, so build the
+      # stages locally and publish them opportunistically when credentials are
+      # available.
       echo "Cache miss -- building cpp-dev and dvmdostem-dev images."
 
       # The Dockerfile's dvmdostem-dev stage does `FROM cpp-dev:$GIT_VERSION`, a
@@ -68,11 +86,19 @@ case "${TARGET}" in
       if [[ -n "${GITHUB_TOKEN:-}" ]]; then
         docker tag "cpp-dev:${DEPS_TAG}" "${REGISTRY}/cpp-dev:${DEPS_TAG}"
         docker tag "dvmdostem-dev:${DEPS_TAG}" "${REGISTRY}/dvmdostem-dev:${DEPS_TAG}"
-        docker push "${REGISTRY}/cpp-dev:${DEPS_TAG}" || true
-        docker push "${REGISTRY}/dvmdostem-dev:${DEPS_TAG}" || true
+        docker push "${REGISTRY}/cpp-dev:${DEPS_TAG}" || echo "::warning::GHCR push of cpp-dev failed (package write access?)"
+        docker push "${REGISTRY}/dvmdostem-dev:${DEPS_TAG}" || echo "::warning::GHCR push of dvmdostem-dev failed (package write access?)"
       fi
 
       docker tag "dvmdostem-dev:${DEPS_TAG}" "dvmdostem-dev:${V_TAG}"
+    fi
+
+    # Only the final image is needed in the workflow cache; its layers include
+    # cpp-dev's. Do not overwrite a restored archive: actions/cache must see a
+    # missing path to save a new entry after a cache miss.
+    if [[ -n "${DEV_IMAGE_TAR:-}" && ! -s "${DEV_IMAGE_TAR}" ]]; then
+      mkdir -p "$(dirname "${DEV_IMAGE_TAR}")"
+      docker save "dvmdostem-dev:${DEPS_TAG}" | gzip -1 > "${DEV_IMAGE_TAR}" || rm -f "${DEV_IMAGE_TAR}"
     fi
     ;;
   *)

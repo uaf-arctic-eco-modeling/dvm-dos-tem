@@ -71,12 +71,12 @@ jobs:
           echo "DDT_INPUT_CATALOG=${DDT_INPUT_CATALOG}" >> $GITHUB_ENV
           echo "DDT_WORKFLOWS=${DDT_WORKFLOWS}" >> $GITHUB_ENV
 
-      # Reuses the cached dev image from GHCR (ensured by build-images)
-      - name: pull dev image
-        run: bash scripts/ci/ensure-dev-image.sh dev
-        working-directory: source
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Restore the same image archive cache used by build-images and compile.
+      # The composite action falls back to GHCR or a local build if needed.
+      - name: Load dev image
+        uses: ./source/.github/actions/ensure-dev-image
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run docker compose
         uses: hoverkraft-tech/compose-action@v2.0.1
@@ -159,11 +159,10 @@ jobs:
           echo "DDT_INPUT_CATALOG=${DDT_INPUT_CATALOG}" >> $GITHUB_ENV
           echo "DDT_WORKFLOWS=${DDT_WORKFLOWS}" >> $GITHUB_ENV
 
-      - name: Pull dev image
-        run: bash scripts/ci/ensure-dev-image.sh dev
-        working-directory: source
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load dev image
+        uses: ./source/.github/actions/ensure-dev-image
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Start development container
         uses: hoverkraft-tech/compose-action@v2.0.1
@@ -220,11 +219,10 @@ jobs:
           echo "DDT_INPUT_CATALOG=${DDT_INPUT_CATALOG}" >> $GITHUB_ENV
           echo "DDT_WORKFLOWS=${DDT_WORKFLOWS}" >> $GITHUB_ENV
 
-      - name: Pull dev image
-        run: bash scripts/ci/ensure-dev-image.sh dev
-        working-directory: source
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load dev image
+        uses: ./source/.github/actions/ensure-dev-image
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Start development container
         uses: hoverkraft-tech/compose-action@v2.0.1
