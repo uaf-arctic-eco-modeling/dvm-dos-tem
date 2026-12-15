@@ -30,7 +30,7 @@ test tiers first.
 | `pyddt/tests/simulation_comparison_report.py` | Legacy plot/report generator | `pyddt-publish-comparison` | Add the comparison harness case and CI artifact publication |
 | `pyddt/tests/simulation_comparison_output_setup.py` | Legacy output-selection helper | Expectation manifests and scenario setup | Add the comparison harness case and migrate any retained scenario |
 | `pyddt/tests/presim_summary.py` | Ad hoc pre-run input checks | Integration scenario setup assertions and policy tests | Identify and migrate any still-required checks |
-| `legacy_tests/test-build.sh` and `legacy_tests/test-run.sh` | Standalone build/run smoke scripts | `./scripts/test.sh mechanical` and `./scripts/test.sh integration` | Confirm CI and documented local workflows no longer invoke them |
+| `legacy_tests/test-build.sh` and `legacy_tests/test-run.sh` | Standalone build/run smoke scripts | `./scripts/test.sh mechanical` and `./scripts/test.sh integration` | Complete; no CI or documented workflow invokes them |
 
 ## Current conclusion
 
