@@ -76,14 +76,19 @@ module to parse and query the parameter files.
 '''
 
 import argparse
+from datetime import datetime
 import textwrap
 from pathlib import Path
+
+import netCDF4 as nc
+import numpy as np
 
 from pyddt.util import config as pyddt_config
 from pyddt.util import input as pyddt_input
 from pyddt.util.layout import DEFAULT_RUN_LAYOUT
 from pyddt.util import outspec as pyddt_outspec
 from pyddt.util import param as pyddt_param
+from pyddt.util import runmask as pyddt_runmask
 from pyddt.util import runmonitor
 from pyddt.util.test import ERROR, WARNING, SUCCESS, Finding, report_findings
 
@@ -254,6 +259,45 @@ def check_output_spec(output_spec_path):
   return findings
 
 
+def check_run_mask(run_mask_path):
+  '''
+  Report active/inactive cells and flag values other than zero or one.
+
+  Parameters
+  ----------
+  run_mask_path : pathlib.Path
+
+  Returns
+  -------
+  findings : list of Finding
+    A warning for invalid mask values, a read error, or one SUCCESS finding.
+  '''
+  try:
+    mask_counts = pyddt_runmask.cell_count(str(run_mask_path))
+  except (OSError, RuntimeError, ValueError, TypeError) as e:
+    return [Finding(ERROR, f'Cannot read run mask: {e}', check_name='check_run_mask')]
+
+  invalid_values = {
+      value: count for value, count in mask_counts.items() if value not in (0, 1)
+  }
+  active_cells = mask_counts.get(1, 0)
+  inactive_cells = mask_counts.get(0, 0)
+
+  if invalid_values:
+    return [Finding(
+        WARNING,
+        f'Run mask has {active_cells} active cell(s), {inactive_cells} inactive '
+        f'cell(s), and invalid values {invalid_values}.',
+        check_name='check_run_mask',
+    )]
+
+  return [Finding(
+      SUCCESS,
+      f'Run mask has {active_cells} active cell(s) and {inactive_cells} inactive cell(s).',
+      check_name='check_run_mask',
+  )]
+
+
 def check_cmt_coverage(run_mask_path, veg_class_path, parameters_dir):
   '''
   Confirm that every CMT present (in the vegetation file, at an active run
@@ -305,6 +349,131 @@ def check_cmt_coverage(run_mask_path, veg_class_path, parameters_dir):
   return findings
 
 
+def check_input_time_ranges(run_dir, config, input_catalog_dir=None,
+                            workflows_dir=None):
+  '''
+  Check historical/projected input coordinates for valid contiguous ranges.
+
+  Missing input files are left to ``check_config_integrity`` because this
+  check only evaluates files that are available.
+  '''
+  pairs = [
+    ('climate', 'hist_climate_file', 'proj_climate_file', 'monthly'),
+    ('explicit fire', 'hist_exp_fire_file', 'proj_exp_fire_file', 'yearly'),
+    ('CO2', 'co2_file', 'proj_co2_file', 'yearly'),
+  ]
+  findings = []
+  io = config.get('IO', {})
+
+  def read_coordinate(path, key, resolution):
+    try:
+      with nc.Dataset(path) as dataset:
+        if 'year' in dataset.variables:
+          values = np.ma.asarray(dataset.variables['year'][:])
+          if np.ma.isMaskedArray(values) and np.any(np.ma.getmaskarray(values)):
+            raise ValueError('year coordinate contains missing or non-finite values')
+          values = np.asarray(values, dtype=float)
+          if not np.all(np.isfinite(values)):
+            raise ValueError('year coordinate contains missing or non-finite values')
+          if not np.all(values == values.astype(int)):
+            raise ValueError('year coordinate contains non-integer values')
+          return [(int(value), 1) for value in values]
+
+        if 'time' not in dataset.variables:
+          raise ValueError('missing year or time coordinate')
+        coordinate = dataset.variables['time']
+        values = np.ma.asarray(coordinate[:])
+        if np.ma.isMaskedArray(values) and np.any(np.ma.getmaskarray(values)):
+          raise ValueError('time coordinate contains missing or non-finite values')
+        values = np.asarray(values, dtype=float)
+        if len(values) == 0 or not np.all(np.isfinite(values)):
+          raise ValueError('time coordinate contains missing or non-finite values')
+        units = getattr(coordinate, 'units', None)
+        if not units:
+          raise ValueError('time coordinate is missing units')
+        calendar = getattr(coordinate, 'calendar', 'standard')
+        if units.lower().startswith('years since '):
+          origin_text = units.split('since', 1)[1].strip().split()[0]
+          origin = datetime.fromisoformat(origin_text)
+          if origin.month != 1 or origin.day != 1:
+            raise ValueError('year coordinate origin must be January 1')
+          if not np.all(values == values.astype(int)):
+            raise ValueError('year coordinate contains non-integer values')
+          return [(origin.year + int(value), 1) for value in values]
+        dates = nc.num2date(values, units, calendar=calendar,
+                            only_use_cftime_datetimes=False,
+                            only_use_python_datetimes=False)
+        result = [(date.year, date.month) for date in dates]
+        if resolution == 'yearly' and any(month != 1 for _, month in result):
+          raise ValueError('yearly time coordinate must use January values')
+        if resolution == 'monthly' and any(date.day != 1 for date in dates):
+          raise ValueError('monthly time coordinate must use the first day')
+        return result
+    except (OSError, KeyError, TypeError, ValueError, OverflowError) as error:
+      raise ValueError(str(error))
+
+  def coordinate_index(coordinate, resolution):
+    if resolution == 'yearly':
+      return [year for year, _ in coordinate]
+    return [year * 12 + month for year, month in coordinate]
+
+  def check_sequence(label, key, coordinate, resolution):
+    indexes = coordinate_index(coordinate, resolution)
+    if any(right - left != 1 for left, right in zip(indexes, indexes[1:])):
+      return Finding(
+        ERROR,
+        f'{label} time ranges are not consecutive in IO.{key}.',
+        check_name='check_input_time_ranges',
+      )
+    return None
+
+  for label, historical_key, projected_key, resolution in pairs:
+    historical_raw = io.get(historical_key)
+    projected_raw = io.get(projected_key)
+    if not historical_raw or not projected_raw:
+      continue
+    historical_path = runmonitor.resolve_io_path(
+      historical_raw, run_dir, input_catalog_dir, workflows_dir)
+    projected_path = runmonitor.resolve_io_path(
+      projected_raw, run_dir, input_catalog_dir, workflows_dir)
+    if not historical_path.is_file() or not projected_path.is_file():
+      continue
+
+    try:
+      historical = read_coordinate(historical_path, historical_key, resolution)
+      projected = read_coordinate(projected_path, projected_key, resolution)
+    except ValueError as error:
+      findings.append(Finding(
+        ERROR,
+        f'IO.{historical_key} or IO.{projected_key} has malformed coordinates: {error}',
+        check_name='check_input_time_ranges',
+      ))
+      continue
+
+    historical_issue = check_sequence(label, historical_key, historical, resolution)
+    projected_issue = check_sequence(label, projected_key, projected, resolution)
+    if historical_issue:
+      findings.append(historical_issue)
+    if projected_issue:
+      findings.append(projected_issue)
+    if historical_issue or projected_issue:
+      continue
+
+    historical_end = coordinate_index(historical, resolution)[-1]
+    projected_start = coordinate_index(projected, resolution)[0]
+    expected_start = historical_end + 1
+    if projected_start != expected_start:
+      problem = 'overlap' if projected_start <= historical_end else 'not contiguous'
+      findings.append(Finding(
+        ERROR,
+        f'{label} time ranges are {problem}: expected {expected_start}, '
+        f'got {projected_start}.',
+        check_name='check_input_time_ranges',
+      ))
+
+  return findings
+
+
 def run_preflight(run_dir, input_catalog_dir=None, workflows_dir=None):
   '''
   Run all preflight checks against a dvmdostem run directory.
@@ -339,8 +508,15 @@ def run_preflight(run_dir, input_catalog_dir=None, workflows_dir=None):
     return findings
 
   findings += check_config_integrity(run_dir, config, input_catalog_dir, workflows_dir)
+  findings += check_input_time_ranges(
+    run_dir, config, input_catalog_dir, workflows_dir)
 
   io = config.get('IO', {})
+  run_mask_path = runmonitor.resolve_io_path(
+      io.get('runmask_file', ''), run_dir, input_catalog_dir, workflows_dir)
+  if run_mask_path.is_file():
+    findings += check_run_mask(run_mask_path)
+
   output_spec_path = runmonitor.resolve_io_path(
       io.get('output_spec_file', 'config/output_spec.csv'), run_dir, input_catalog_dir, workflows_dir)
   if output_spec_path.is_file():
@@ -348,7 +524,6 @@ def run_preflight(run_dir, input_catalog_dir=None, workflows_dir=None):
   else:
     findings.append(Finding(ERROR, f'output_spec.csv not found at {output_spec_path}', check_name='check_output_spec'))
 
-  run_mask_path = runmonitor.resolve_io_path(io.get('runmask_file', ''), run_dir, input_catalog_dir, workflows_dir)
   veg_class_path = runmonitor.resolve_io_path(io.get('veg_class_file', ''), run_dir, input_catalog_dir, workflows_dir)
   parameters_dir = runmonitor.resolve_io_path(io.get('parameter_dir', 'parameters/'), run_dir, input_catalog_dir, workflows_dir)
   if run_mask_path.is_file() and veg_class_path.is_file() and parameters_dir.is_dir():

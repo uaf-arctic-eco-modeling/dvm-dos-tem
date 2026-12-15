@@ -128,7 +128,7 @@ class MadsTEMDriver(basedriver.BaseDriver):
     # Adjust run mask for appropriate pixel
     runmask.cmdline_entry([
       '--reset',
-      '--yx',self.PXy, self.PXx,
+      '--yx', str(self.PXy), str(self.PXx),
       '{}/run-mask.nc'.format(run_dir)
     ])
 
@@ -249,12 +249,12 @@ class MadsTEMDriver(basedriver.BaseDriver):
     -------
     None
     '''
-    for param in self.params:
-      param.update_inplace(param['val'],
+    for parameter in self.params:
+      param.update_inplace(parameter['val'],
                         os.path.join(self.work_dir, 'run', 'parameters'),
-                        param['name'],
-                        param['cmtnum'],
-                        param['pftnum'])
+                        parameter['name'],
+                        parameter['cmtnum'],
+                        parameter['pftnum'])
     return None
 
   def run(self):

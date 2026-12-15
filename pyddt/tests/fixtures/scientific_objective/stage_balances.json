@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "id": "stage-balances",
+  "scenario": {
+    "id": "restart-stage-workflow",
+    "description": "Small one-pixel stage output check."
+  },
+  "test_data": {
+    "bundle_id": "dvmdostem-standard",
+    "release": "v0.1.0",
+    "sha256": "baf24a515e432f9eb6b9c133a04be893487f1018ab8272be056597d8f9628f64"
+  },
+  "provenance": {
+    "model_revision": "git:0123456789abcdef",
+    "configuration": {
+      "path": "config/config.js",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "executable": {
+      "path": "dvmdostem"
+    }
+  },
+  "outputs": [
+    {
+      "name": "carbon-balance",
+      "path": "carbon_balance.nc",
+      "variable": "carbon_balance",
+      "dimensions": ["time", "y", "x"],
+      "selection": {
+        "time_start": 0,
+        "time_end": 2,
+        "indices": {
+          "y": 0,
+          "x": 1
+        }
+      },
+      "missing_values": {
+        "allowed": false
+      },
+      "comparison": {
+        "rule": "absolute_tolerance",
+        "tolerance": 1e-8
+      },
+      "expected": [0.0, 0.0001, -0.0002]
+    },
+    {
+      "name": "nitrogen-balance",
+      "path": "nitrogen_balance.nc",
+      "variable": "nitrogen_balance",
+      "dimensions": ["time", "y", "x"],
+      "selection": {
+        "time_start": 0,
+        "time_end": 2,
+        "indices": {
+          "y": 0,
+          "x": 1
+        }
+      },
+      "missing_values": {
+        "allowed": false
+      },
+      "comparison": {
+        "rule": "absolute_tolerance",
+        "tolerance": 1e-8
+      },
+      "expected": [0.0, 0.0002, -0.0001]
+    }
+  ],
+  "owners": {
+    "code_maintainer": "@model-maintainers",
+    "science_owner": "@science-owner"
+  }
+}

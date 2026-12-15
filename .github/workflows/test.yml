@@ -1,0 +1,238 @@
+# Runs the repository's supported test suites on every PR.
+# Composed of reusable workflows:
+#   1) build-images: ensures dev container image is cached in GHCR
+#   2) compile: compiles binary in container (or restores from cache) & uploads artifact
+#   3) test suites: download the binary, start the container, and run the
+#      shared harness for each suite.
+#
+# The suite jobs share the same build and compiled binary so the workflow does
+# not repeat setup work for each test category.
+
+name: Test suites
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [ develop, master, test-gh-actions ]
+  pull_request:
+    branches: [ develop, master ]
+
+jobs:
+  build-images:
+    uses: ./.github/workflows/build_images.yml
+    secrets: inherit
+
+  compile:
+    needs: build-images
+    uses: ./.github/workflows/compile.yml
+    secrets: inherit
+
+  mechanical:
+    name: Mechanical
+    needs: [build-images, compile]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Make input catalog and workflows dir
+        run: |
+          mkdir -p source
+          mkdir -p input-catalog
+          mkdir -p workflows
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: source
+
+      - run: git fetch --prune --unshallow
+        working-directory: source
+
+      - name: Download compiled binary
+        uses: actions/download-artifact@v4
+        with:
+          name: dvmdostem-binary
+          path: source
+
+      - name: Ensure binary is executable
+        run: chmod +x source/dvmdostem
+
+      - name: Set various env vars for docker compose to work
+        working-directory: source
+        run: |
+          GIT_VERSION="$(git describe --tags)"
+          DDT_INPUT_CATALOG="$GITHUB_WORKSPACE"/input-catalog
+          DDT_WORKFLOWS="$GITHUB_WORKSPACE"/workflows
+
+          echo "V_TAG=${GIT_VERSION}" >> $GITHUB_ENV
+          echo "DDT_INPUT_CATALOG=${DDT_INPUT_CATALOG}" >> $GITHUB_ENV
+          echo "DDT_WORKFLOWS=${DDT_WORKFLOWS}" >> $GITHUB_ENV
+
+      # Reuses the cached dev image from GHCR (ensured by build-images)
+      - name: pull dev image
+        run: bash scripts/ci/ensure-dev-image.sh dev
+        working-directory: source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run docker compose
+        uses: hoverkraft-tech/compose-action@v2.0.1
+        with:
+          compose-file: "docker-compose.yml"
+          services: dvmdostem-dev
+          cwd: source
+
+      # Note: No compilation needed here. The binary was downloaded to source/dvmdostem,
+      # which is bind-mounted at /work/dvmdostem inside the dvmdostem-dev container.
+
+      - name: Run Mechanical test harness
+        run: ./scripts/test.sh mechanical --size fast --size medium
+        working-directory: source
+
+      - name: Generate non-blocking coverage evidence
+        if: always()
+        continue-on-error: true
+        run: ./scripts/test.sh coverage
+        working-directory: source
+
+      - name: Upload coverage evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: python-coverage
+          path: |
+            coverage.txt
+            coverage.xml
+          if-no-files-found: warn
+
+  integration:
+    name: Integration
+    needs: [build-images, compile]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Make input catalog and workflows dir
+        run: |
+          mkdir -p source
+          mkdir -p input-catalog
+          mkdir -p workflows
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: source
+
+      - name: Fetch and verify pinned test-data bundle
+        working-directory: source
+        run: |
+          PYTHONPATH=pyddt/src python3 -m pyddt.util.test_data \
+            testing-data/bundle-lock.json \
+            --cache-dir "$RUNNER_TEMP/dvmdostem-test-data"
+
+      - name: Fetch tags for git describe
+        run: git fetch --prune --unshallow
+        working-directory: source
+
+      - name: Download compiled binary
+        uses: actions/download-artifact@v4
+        with:
+          name: dvmdostem-binary
+          path: source
+
+      - name: Ensure binary is executable
+        run: chmod +x source/dvmdostem
+
+      - name: Set various env vars for docker compose to work
+        working-directory: source
+        run: |
+          GIT_VERSION="$(git describe --tags)"
+          DDT_INPUT_CATALOG="$GITHUB_WORKSPACE"/input-catalog
+          DDT_WORKFLOWS="$GITHUB_WORKSPACE"/workflows
+
+          echo "V_TAG=${GIT_VERSION}" >> $GITHUB_ENV
+          echo "DDT_INPUT_CATALOG=${DDT_INPUT_CATALOG}" >> $GITHUB_ENV
+          echo "DDT_WORKFLOWS=${DDT_WORKFLOWS}" >> $GITHUB_ENV
+
+      - name: Pull dev image
+        run: bash scripts/ci/ensure-dev-image.sh dev
+        working-directory: source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start development container
+        uses: hoverkraft-tech/compose-action@v2.0.1
+        with:
+          compose-file: "docker-compose.yml"
+          services: dvmdostem-dev
+          cwd: source
+
+      - name: Run Integration test harness
+        run: ./scripts/test.sh integration --size medium
+        working-directory: source
+
+  objective:
+    name: Scientific-objective
+    needs: [build-images, compile]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Make input catalog and workflows dir
+        run: |
+          mkdir -p source
+          mkdir -p input-catalog
+          mkdir -p workflows
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: source
+
+      - name: Fetch tags for git describe
+        run: git fetch --prune --unshallow
+        working-directory: source
+
+      - name: Download compiled binary
+        uses: actions/download-artifact@v4
+        with:
+          name: dvmdostem-binary
+          path: source
+
+      - name: Ensure binary is executable
+        run: chmod +x source/dvmdostem
+
+      - name: Set various env vars for docker compose to work
+        working-directory: source
+        run: |
+          GIT_VERSION="$(git describe --tags)"
+          DDT_INPUT_CATALOG="$GITHUB_WORKSPACE"/input-catalog
+          DDT_WORKFLOWS="$GITHUB_WORKSPACE"/workflows
+
+          echo "V_TAG=${GIT_VERSION}" >> $GITHUB_ENV
+          echo "DDT_INPUT_CATALOG=${DDT_INPUT_CATALOG}" >> $GITHUB_ENV
+          echo "DDT_WORKFLOWS=${DDT_WORKFLOWS}" >> $GITHUB_ENV
+
+      - name: Pull dev image
+        run: bash scripts/ci/ensure-dev-image.sh dev
+        working-directory: source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start development container
+        uses: hoverkraft-tech/compose-action@v2.0.1
+        with:
+          compose-file: "docker-compose.yml"
+          services: dvmdostem-dev
+          cwd: source
+
+      - name: Run Scientific-objective test harness
+        run: ./scripts/test.sh objective --size slow
+        working-directory: source

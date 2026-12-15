@@ -16,16 +16,12 @@ on:
         type: string
 
 jobs:
-  smoke-test:
-    uses: ./.github/workflows/smoke_test.yml
-    secrets: inherit
-
-  doctests:
-    uses: ./.github/workflows/doctests.yml
+  tests:
+    uses: ./.github/workflows/test.yml
     secrets: inherit
 
   publish-release:
-    needs: [smoke-test, doctests]
+    needs: tests
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -39,7 +35,7 @@ jobs:
           mkdir -p workflows
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: source
 
