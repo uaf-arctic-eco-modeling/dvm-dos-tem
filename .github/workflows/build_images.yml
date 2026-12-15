@@ -29,6 +29,7 @@ on:
       - 'requirements_general_dev.txt'
       - 'requirements_mapping.txt'
       - 'scripts/ci/ensure-dev-image.sh'
+      - '.github/actions/ensure-dev-image/action.yml'
       - '.github/workflows/build_images.yml'
 
 jobs:
