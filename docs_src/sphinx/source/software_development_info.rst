@@ -14,6 +14,16 @@ Dev Info
 This chapter should include all the useful information that you will need to
 make contributions to the ``dvmdostem`` project.
 
+
+************************
+Testing
+************************
+
+The repository uses a Docker-backed test harness for local development and
+continuous integration. The harness combines Python tests run by ``pytest``,
+C++ tests run by GoogleTest, executable model workflows, and scientific output
+evaluation. Documentation rendering does not execute model examples.
+
 .. important:: 
 
   Model-level tests use the immutable Test-data bundle pinned in
@@ -21,6 +31,346 @@ make contributions to the ``dvmdostem`` project.
   ``PYTHONPATH=pyddt/src python -m pyddt.util.test_data
   testing-data/bundle-lock.json``. The shared test commands perform this setup
   automatically in CI; documentation rendering does not execute model runs.
+
+
+Test organization
+=================
+
+Every registered test has three independent labels:
+
+* **Category** describes the purpose of the assertion:
+  ``mechanical``, ``scientific-objective``, or ``scientific-subjective``.
+* **Scope** describes the breadth of execution: ``unit``, ``component``,
+  ``model``, or ``workflow``.
+* **Size** describes approximate execution cost: ``fast``, ``medium``, or
+  ``slow``. Size is currently advisory.
+
+Named suites are views over the inventory and may overlap:
+
+* ``mechanical`` checks operational contracts without judging scientific
+  acceptability. It includes Python utility tests and C++ GoogleTests.
+* ``integration`` runs executable multi-component or multi-stage workflows,
+  such as restart and runnable-example scenarios.
+* ``objective`` checks approved numerical expectations. Scenarios are added as
+  expectation manifests become available.
+* ``comparison`` produces reviewer-facing evidence for intentional scientific
+  changes. It does not update approved expectations automatically.
+* ``full`` runs all registered tests.
+
+The category, scope, and size labels are independent from suite membership.
+For example, a restart scenario can be both ``mechanical`` and
+``integration`` while having ``mechanical`` category, ``workflow`` scope, and
+``medium`` size.
+
+Running the harness
+===================
+
+Start the development service, then run commands from the repository root:
+
+.. code:: shell
+
+   $ docker compose up -d dvmdostem-dev
+   $ ./scripts/test.sh mechanical --size fast --size medium
+   $ ./scripts/test.sh integration --size medium
+
+The same commands are used by CI. Use ``--help`` for the complete interface.
+Filters combine across axes with AND; repeating a filter within one axis means
+OR:
+
+.. code:: shell
+
+   $ ./scripts/test.sh mechanical --category mechanical --size fast
+   $ ./scripts/test.sh list mechanical --scope component --size fast
+
+The ``list`` command shows the selected tests before execution. A selector
+that matches no tests fails rather than silently succeeding. ``coverage`` is a
+diagnostic command, not a suite; it runs the Python Mechanical tests under
+coverage and writes ``coverage.txt`` and ``coverage.xml`` without enforcing a
+percentage threshold.
+
+Discovery and registration
+==========================
+
+The authoritative inventory is
+``testing-data/test-inventory.json``. Each entry names a pytest file or an
+external target and records its suites, category, scope, and size.
+
+When adding tests:
+
+1. Add focused Python tests to ``pyddt/tests/`` or add a GoogleTest to the C++
+   test target.
+2. Add one inventory entry for a new pytest file or external target. Tests
+   added to an already registered pytest file do not need another entry.
+3. Assign the test's suite membership and all three labels.
+4. Run ``./scripts/test.sh list <suite>`` to verify discovery, then run the
+   smallest applicable suite.
+
+The ``pyddt/tests/conftest.py`` collection hook applies inventory labels to
+pytest items. The root ``pytest.ini`` registers the marker names. C++ and other
+non-Python targets are selected directly from the inventory by
+``scripts/test_inventory.py``.
+
+Test data and scientific checks
+===============================
+
+Small deterministic fixtures belong under ``pyddt/tests/fixtures/``. Model
+workflows use immutable releases from
+``uaf-arctic-eco-modeling/dvmdostem-test-data``. The
+``testing-data/bundle-lock.json`` file pins the release URL, archive digest,
+and size; it is the reproducibility boundary for model inputs.
+
+Scientific-objective tests use expectation manifests to declare approved
+values, selected outputs, tolerances, missing-value policy, provenance, and
+owners. Scientific-subjective comparisons produce reviewable JSON, Markdown,
+and plot artifacts; they do not change expectation manifests as a side effect.
+See ``testing-data/README.md``, ``testing-data/expectation-manifest.md``, and
+``testing-data/integration-scenarios.md`` for the detailed contracts.
+
+Legacy doctests
+===============
+
+Do not add new tests under ``pyddt/tests/doctests/`` or depend on the retired
+``testing-data/minimal`` and ``testing-data/standard`` directories. Retained
+doctest files are historical archives. Migrate useful behavior to pytest,
+GoogleTest, or an owned executable scenario and register the replacement in
+the inventory.
+
+
+Continuous Integration and Deployment
+=======================================
+
+Continuous integration and automated testing are managed through GitHub Actions
+workflows located in ``.github/workflows/``.
+
+The current setup is composed of reusable workflows and one unified test
+workflow:
+
+- **Build Images** (``build_images.yml``) ensures that the development image is
+  available in GHCR or builds it when the content-hash cache misses. The hash
+  includes the Dockerfile, dependency files, and host UID/GID.
+- **Compile** (``compile.yml``) compiles the C++ ``dvmdostem`` binary inside
+  ``dvmdostem-dev``. A source-hash cache avoids unnecessary recompilation, and
+  the resulting ``dvmdostem-binary`` artifact is shared with the test jobs.
+- **Test suites** (``test.yml``) ensures the image and compiled binary, starts
+  ``dvmdostem-dev``, and runs the shared ``scripts/test.sh`` harness in
+  separate Mechanical, Integration, and Scientific-objective jobs. The
+  Integration job fetches and verifies the SHA-256-pinned test-data bundle
+  before running. The Mechanical job also publishes non-blocking Python
+  coverage evidence when available.
+- **Release** (``release.yml``) calls ``test.yml`` first. After all required
+  suites pass, it compiles and packages the binary, uploads the binary and
+  checksum to the GitHub Release, and publishes versioned and ``latest``
+  Docker images to GHCR.
+- **Draft PDF** (``draft-joss-pdf.yml``) builds a JOSS manuscript PDF when
+  files under ``joss-paper/`` change.
+
+Branch Triggers and Automation
+------------------------------
+
+The workflows are triggered as follows:
+
+- **Pull requests** targeting ``develop`` or ``master`` run ``test.yml``.
+- **Pushes** to ``develop``, ``master``, or ``test-gh-actions`` run
+  ``test.yml``.
+- **Manual dispatch** and ``workflow_call`` are supported for the reusable
+  image, compile, and test workflows.
+- **Published GitHub Releases** trigger ``release.yml`` after the test suites
+  complete successfully.
+- **JOSS source changes** under ``joss-paper/`` trigger ``draft-joss-pdf.yml``.
+
+The test harness supports Mechanical, Integration, Scientific-objective,
+Scientific-subjective, and Full suites. The current ``test.yml`` workflow runs
+Mechanical, Integration, and Scientific-objective jobs automatically.
+Comparison and Full remain supported harness selections for local or explicitly
+requested runs; they are not separate automatic jobs at present.
+
+Detailed test labels, inventory registration, local commands, and bundle
+contracts are documented in the Testing and Test Data section above.
+
+
+
+
+Developing Test Data
+====================
+
+This section describes how to validate a change to the standard test-data
+bundle against the consuming ``dvm-dos-tem`` repository before publishing a
+new immutable release.
+
+The two repositories have separate responsibilities:
+
+* ``dvmdostem-test-data`` validates the archive format, metadata, provenance,
+  digest, size, and file inventory.
+* ``dvm-dos-tem`` validates that the model and its test scenarios can consume
+  the bundle and produce the expected behavior.
+
+A bundle should pass both sets of checks before it is published.
+
+Prepare the candidate
+---------------------
+
+Work in a branch of the
+``uaf-arctic-eco-modeling/dvmdostem-test-data`` repository. Published release
+tags and assets are immutable; do not replace or overwrite an existing
+release.
+
+Create a deterministic candidate archive and metadata template from the
+prepared source data:
+
+.. code-block:: shell
+
+   $ conda run --no-capture-output -n dvmdostem-test-data \
+       python scripts/create_bundle.py data \
+       /tmp/dvmdostem-bundle-v0.1.1 \
+       --release-version v0.1.1 \
+       --data-maintainer "Maintainer Name" \
+       --scenario-id stage-run
+
+Complete the generated provenance and redistribution records, then rebuild the
+archive with ``--refresh``:
+
+.. code-block:: shell
+
+   $ conda run --no-capture-output -n dvmdostem-test-data \
+       python scripts/create_bundle.py data \
+       /tmp/dvmdostem-bundle-v0.1.1 \
+       --release-version v0.1.1 \
+       --data-maintainer "Maintainer Name" \
+       --scenario-id stage-run \
+       --refresh
+
+Rename the completed metadata template to the required ``.metadata.json``
+sidecar and validate the staged archive:
+
+.. code-block:: shell
+
+   $ conda run --no-capture-output -n dvmdostem-test-data \
+       python scripts/validate_bundle.py \
+       --require-public \
+       /tmp/dvmdostem-bundle-v0.1.1
+
+Run the data repository's tests before consuming the candidate:
+
+.. code-block:: shell
+
+   $ conda run --no-capture-output -n dvmdostem-test-data \
+       python -m unittest discover -s tests -v
+
+Test the candidate locally
+--------------------------
+
+Copy the candidate archive to an untracked path in the model repository. The
+archive must be visible inside the development container; the repository is
+normally mounted at ``/work``:
+
+.. code-block:: shell
+
+   $ mkdir -p .scratch
+   $ cp /tmp/dvmdostem-bundle-v0.1.1/dvmdostem-standard-v0.1.1.tar.gz \
+       .scratch/
+
+Compute the exact digest and byte size:
+
+.. code-block:: shell
+
+   $ python - <<'PY'
+   from pathlib import Path
+   import hashlib
+
+   path = Path(".scratch/dvmdostem-standard-v0.1.1.tar.gz")
+   print("sha256:", hashlib.sha256(path.read_bytes()).hexdigest())
+   print("size_bytes:", path.stat().st_size)
+   PY
+
+Temporarily update ``testing-data/bundle-lock.json`` with the candidate
+release, archive name, digest, and size. During local development, use a
+``file://`` URL that resolves inside Docker:
+
+.. code-block:: json
+
+   {
+     "release": "v0.1.1",
+     "asset_name": "dvmdostem-standard-v0.1.1.tar.gz",
+     "url": "file:///work/.scratch/dvmdostem-standard-v0.1.1.tar.gz",
+     "sha256": "<candidate digest>",
+     "size_bytes": 123456
+   }
+
+The asset name and filename must agree. A candidate lock is intentionally
+temporary; do not commit it as the repository's canonical lock until the
+release has been published.
+
+Start the development service and verify that the container can fetch and
+extract the candidate:
+
+.. code-block:: shell
+
+   $ docker compose up -d dvmdostem-dev
+   $ docker compose exec -T dvmdostem-dev \
+       python -m pyddt.util.test_data \
+       /work/testing-data/bundle-lock.json \
+       --cache-dir /tmp/dvmdostem-test-data-candidate
+
+Run the consumer integration suite from the repository root:
+
+.. code-block:: shell
+
+   $ ./scripts/test.sh integration --size medium
+
+The test harness runs the selected tests inside Docker. Do not invoke
+``scripts/test.sh`` from inside ``dvmdostem-dev`` because the script manages
+its own Docker execution.
+
+Evaluate scientific changes
+---------------------------
+
+Integration tests establish that the model can consume the candidate bundle
+and complete its owned workflows. If the changed inputs are expected to alter
+model outputs, also run the applicable Scientific-objective and comparison
+checks.
+
+An output change is not automatically acceptable because the test ran
+successfully. Review the comparison artifacts with the responsible science
+owner. Update approved expectations only through a separate reviewable change;
+do not update expectations as a side effect of publishing the data bundle.
+
+Publish and pin the release
+---------------------------
+
+After the candidate passes data-repository and consumer-repository review,
+merge the data-repository pull request and publish a new GitHub release with
+the archive and its metadata sidecar:
+
+.. code-block:: shell
+
+   $ gh release create v0.1.1 \
+       --repo uaf-arctic-eco-modeling/dvmdostem-test-data \
+       --title "Standard test-data bundle v0.1.1" \
+       --notes-file release-notes.md \
+       dvmdostem-standard-v0.1.1.tar.gz \
+       dvmdostem-standard-v0.1.1.metadata.json
+
+The release notes should record the asset digest, byte size, intended
+scenarios, provenance summary, and redistribution status.
+
+Then update the model repository's canonical
+``testing-data/bundle-lock.json`` to use the published HTTPS asset URL and
+exact digest and size. Update any active scenario documentation and scientific
+expectation manifests that intentionally identify the old bundle. Finally,
+rerun the relevant integration and scientific checks using the published
+release.
+
+Current harness limitation
+--------------------------
+
+The current tests resolve ``testing-data/bundle-lock.json`` directly. As a
+result, candidate testing currently requires a temporary change to that file,
+preferably in a disposable branch or worktree.
+
+A future harness improvement could add a ``--bundle-lock`` option to
+``scripts/test.sh`` and centralize lock selection through a pytest fixture.
+That would allow candidate bundles to be tested without modifying the
+canonical repository lock.
 
 ******************************
 Languages, Software Structure
@@ -132,9 +482,8 @@ To build the Doxygen documentation locally, then do the following:
 The resulting files are in the ``docs_src/doxygen/doxygen_build`` directory and 
 can be viewed locally with a web browser.
 
-=====================================
 Preview -> Editing -> Contributing
-=====================================
+=======================================
 
 Previewing
 -----------
@@ -188,9 +537,9 @@ To make a Pull Request, you must push your commits to Github (either your fork)
 or the ``uaf-arctic-eco-modeling/dvm-dos-tem``, depending on your choice of
 workflow and your status as a collaborator.
 
-==============
+
 Publishing
-==============
+-------------
 
 Publishing (updating the live website at github.io) is reserved for the
 maintainers, ``tcarman2`` and ``rarutter``.
@@ -208,9 +557,8 @@ Automated publishing (e.g. for each release) is still a work in progress.
 Currently the Sphinx documentation is designed to be published to Github
 Pagesand the Doxygen documentation is only intended for local use.
 
-==================
 Note about images
-==================
+-------------------
 
 Including images in documentation presents similar challenges for raw, 
 rendered, and word processing systems. One choice is whether to embed the 
@@ -295,9 +643,10 @@ should work. This solution is not perfect, downsides include:
  * The end user must have web connectivity to see the drawings.
 
 
-*****************************
-Version Management
-*****************************
+*******************************************
+Version Control and Hosting
+*******************************************
+
 The primary reasons for using a version management system for  ``dvmdostem`` 
 are:
 
@@ -319,9 +668,6 @@ together in an organized fashion, then the project history is harder to trust
 which brings into question the provenance of the code, and makes it harder for
 people to contribute.
 
-===========================
-Version Control and Hosting
-===========================
 This project is using Git for version control and Github for hosting. The
 primary fork of the code (referred to as “upstream”) is currently hosted under
 the uaf-arctic-eco-modeling organization, so the primary (upstream)
@@ -347,9 +693,9 @@ upstream repo. See the branching and workflow sections below for more details.
  
 
 
-==================
+
 Branching Model
-==================
+=================
 
 The project uses a two-branch workflow based on two long-running branches:
 ``develop`` and ``master``, supplemented by topic branches and experiment
@@ -400,7 +746,7 @@ integration into the main development branches.
     tagged with a version tag.
 
 Branching and Integration Lifecycle
------------------------------------
+=======================================
 
 1. **Topic branches**: When beginning work on a bugfix, feature, or
    refactoring, checkout a new topic branch from the latest
@@ -431,7 +777,7 @@ Branching and Integration Lifecycle
    custom configurations, or parameter sets.
 
 Branch Protection Rules
------------------------
+=======================================
 
 To protect the integrity of the codebase:
 
@@ -487,9 +833,8 @@ when necessary to keep the commit history linear and clear.
     please learn to use rebase and merge appropriately!
 
 
-===========
 Workflow
-===========
+=======================================
 
 We are primarily using the “Centralized Workflow” described in the Git Book
 `Distributed Workflows
@@ -551,9 +896,8 @@ trust.
      * https://blog.sourcetreeapp.com/2012/08/21/merge-or-rebase/
 
 
-================================
 Releases and Version Numbering
-================================
+=======================================
 
 We use the "Releases" feature of GitHub to package and distribute official
 versions of ``dvmdostem``. Releases are cut from the ``master`` branch after
@@ -594,9 +938,8 @@ Releases are prepared by maintainers following the step-by-step instructions in
 Published releases are visible at:
 https://github.com/uaf-arctic-eco-modeling/dvm-dos-tem/releases
 
-================================================
 Keeping your repo up to date with ``upstream``
-================================================
+==================================================
 
 See the :ref:`"Command Cheat Sheet"<staying_udpated>`.
 
@@ -667,79 +1010,6 @@ See the :ref:`"Command Cheat Sheet"<staying_udpated>`.
   If the offending library is not yet in the requirements file, then it is
   usually a good idea to add it and make a commit first. 
 
-*******************************
-Testing and Deployment
-*******************************
-
-Continuous integration and automated testing are managed through GitHub Actions
-workflows located in ``.github/workflows/``.
-
-=====================================
-Continuous Integration and Deployment
-=====================================
-
-The project uses a composable, multi-job GitHub Actions CI/CD setup:
-
-- **Build Images** (``build_images.yml``): Manages development container
-  images. To avoid slow rebuilds on every run, images are cached in GitHub
-  Container Registry (GHCR) and keyed by a content hash of files affecting
-  the image (``Dockerfile``, requirements files, host UID/GID) using the
-  ``scripts/ci/ensure-dev-image.sh`` script.
-- **Compile** (``compile.yml``): Compiles the C++ model binary (``dvmdostem``)
-  inside the development container. It caches the binary by source file hash
-  and publishes it as a workflow artifact named ``dvmdostem-binary``.
-- **Smoke Test** (``smoke_test.yml``): Downloads the compiled binary and dev
-  container, starts the container via Docker Compose, runs ``dvmdostem``
-  against demo data, and verifies model completion and output generation.
-- **Mechanical tests** (``mechanical.yml``): Executes the shared Mechanical
-  harness inside the running container, including focused pytest utility tests
-  and the C++ build tests.
-- **Release** (``release.yml``): Triggered automatically when a GitHub Release
-  is published (or via manual workflow dispatch). Runs test suites, builds
-  and packages the binary into release tarballs with SHA256 checksums,
-  uploads the assets to the GitHub Release, and tags/pushes release Docker
-  images to GHCR (tagged with the version and ``latest``).
-- **Draft PDF** (``draft-joss-pdf.yml``): Compiles draft paper PDFs for JOSS
-  manuscript submissions when paper sources change.
-
-Branch Triggers and Automation
-------------------------------
-
-CI workflows run automatically on:
-
-- **Pull Requests targeting ``develop``**: Every PR from a topic branch
-  triggers smoke tests and Mechanical tests to verify changes before merging.
-- **Pull Requests targeting ``master``**: Release candidate PRs from
-  ``develop`` (or release branches) run the full test suite to guarantee
-  stability before a release is merged.
-- **Pushes to ``develop`` and ``master``**: Verifies the integrated post-merge
-  state on both branches.
-- **Release Publication**: Triggers the release workflow to publish release
-  Docker images and release binaries.
-
-=======
-Testing
-=======
-
-The required test workflow is organized into Mechanical, Integration,
-Scientific-objective, and Scientific-subjective tiers. Python utility behavior
-is tested with pytest; model-level scenarios run through the shared
-Docker-backed harness. The authoritative model inputs come from the immutable,
-SHA-256-pinned bundle described in ``testing-data/bundle-lock.json``.
-
-The complete testing arrangement, including labels, suites, discovery,
-registration, data bundles, and local commands, is documented in
-``testing.rst``. The shared harness is invoked with commands such as
-``./scripts/test.sh mechanical --size fast`` and
-``./scripts/test.sh integration --size medium``. Use
-``./scripts/test.sh coverage`` for non-blocking Python coverage evidence.
-
-.. warning::
-
-    Do not add new tests under ``pyddt/tests/doctests/`` or rely on the retired
-    in-repository test-data paths. Retained doctests are historical archives;
-    migrate useful behavior to the supported harness.
-
 
 *******************************
 Setting up a dev environment
@@ -757,25 +1027,22 @@ tried all of the following:
 The current (2025) preference is generally for the Docker container stack,
 although on some systems a local installation may be preferable.
 
-===============================
 Setting up with Vagrant
-===============================
+=======================================
   
 The Vagrant approach is not actively maintained, but there are some legacy files
 in the `virtualmachines/` directory that would be a start. 
 
-===============================
 Setting up with Docker
-===============================
+=======================================
 
 See the quick start instructions on the main `README
 <https://github.com/uaf-arctic-eco-modeling/dvm-dos-tem?tab=readme-ov-file#>`_. 
 For a more comprehensive walkthrough, see the :ref:`Basic Model Setup and
 Run <examples_and_tutorials/basic_model_run:Basic Model Setup and Run>` page.
 
-===============================
 Setting up with Ubuntu
-===============================
+=======================================
 
 We don't maintain explicit documentation for this, however the Docker stack is 
 built using an Ubuntu base image, so it would be easy to simply use the 
