@@ -15,13 +15,17 @@ Execution options (before SUITE):
   --project PROJECT  Select a Compose project (default: dvm-dos-tem)
   --service SERVICE  Select a Compose service (default: dvmdostem-dev)
   --index INDEX      Select a positive replica index (default: 1)
+  --rootful          Forward using sudo and the approved execution wrapper
+  --direct           Forward using docker compose exec (default)
   -h, --help         Show this help
 
 DDT_TEST_PROJECT, DDT_TEST_SERVICE, and DDT_TEST_INDEX supply defaults;
 command-line options take precedence over environment defaults.
+DDT_TEST_ROOTFUL=true selects the wrapper by default (false selects Compose).
 Without execution options, run locally inside a container and forward from
-the host. Explicit project/service/index options select forwarding; --local
-overrides environment defaults and cannot be combined with those options.
+the host. Explicit project/service/index or --rootful/--direct options select
+forwarding; --local overrides environment defaults and cannot be combined
+with forwarding options.
 
 Suites:
   mechanical   Operational checks without scientific judgments
@@ -55,7 +59,12 @@ Select another service or replica:
   ./scripts/test.sh --project experiment-a --service dvmdostem-hpcdev \
     --index 2 mechanical --size fast
 
-Host execution uses /usr/local/sbin/codex-container-exec-compose.
+Host execution uses docker compose exec without sudo by default. For setups
+requiring the privileged wrapper:
+
+  ./scripts/test.sh --rootful mechanical --size fast
+
+The wrapper is /usr/local/sbin/codex-container-exec-compose.
 This script never starts or recreates containers.
 EOF
 }
@@ -69,11 +78,14 @@ fi
 project=${DDT_TEST_PROJECT:-dvm-dos-tem}
 service=${DDT_TEST_SERVICE:-dvmdostem-dev}
 replica=${DDT_TEST_INDEX:-1}
+rootful=${DDT_TEST_ROOTFUL:-false}
 local_mode=false
 explicit_target=false
 while [[ $# -gt 0 ]]; do
   case $1 in
     --local) local_mode=true; shift ;;
+    --rootful) rootful=true; explicit_target=true; shift ;;
+    --direct) rootful=false; explicit_target=true; shift ;;
     --project|--service|--index)
       if [[ $# -lt 2 || -z $2 || $2 == --* ]]; then
         printf 'Missing value for %s\n' "$1" >&2
@@ -97,7 +109,7 @@ if [[ $# -eq 0 ]]; then
   exit 2
 fi
 if $local_mode && $explicit_target; then
-  echo '--local cannot be combined with --project, --service, or --index' >&2
+  echo '--local cannot be combined with forwarding options' >&2
   exit 2
 fi
 
@@ -105,6 +117,10 @@ fi
 # when container markers are unavailable or environment defaults are inherited.
 if ! $local_mode && { $explicit_target || [[ -n ${DDT_TEST_SERVICE:-} ]] ||
     [[ ! -f /.dockerenv && ! -f /run/.containerenv ]]; }; then
+  case $rootful in
+    true|false) ;;
+    *) echo 'DDT_TEST_ROOTFUL must be true or false' >&2; exit 2 ;;
+  esac
   if [[ ! $project =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
     printf 'Invalid Compose project name: %s\n' "$project" >&2
     exit 2
@@ -118,8 +134,16 @@ if ! $local_mode && { $explicit_target || [[ -n ${DDT_TEST_SERVICE:-} ]] ||
     echo '--index / DDT_TEST_INDEX must be a positive integer' >&2
     exit 2
   fi
-  exec sudo -n /usr/local/sbin/codex-container-exec-compose \
-    "$project" "$service" "$replica" \
+  if $rootful; then
+    executor=(sudo -n /usr/local/sbin/codex-container-exec-compose
+      "$project" "$service" "$replica")
+  else
+    repository_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+    executor=(docker compose --project-name "$project"
+      --project-directory "$repository_dir" --file "$repository_dir/docker-compose.yml"
+      exec -T --index "$replica" "$service")
+  fi
+  exec "${executor[@]}" \
     bash -c 'cd /work && exec bash scripts/test.sh --local "$@"' \
     bash "$@"
 fi
