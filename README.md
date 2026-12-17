@@ -105,15 +105,33 @@ Visualize run:
 
 ## Testing and Continuous Integration (CI)
 
-This project has a very basic CI workflow implemented using Github Actions. When
-a pull request is made to the `master` branch, an action is run that checks out
-the code, builds one of the Docker images, compiles the `dvmdostem` binary and
-runs the model using the demo data for a short number of years. This test does
-not confirm any of the scientific aspects of the model and does not exercise any
-of the supporting pre- and post-processing tools. Extending and improving the
-CI coverage remains an open project. We would like for future development to 
-improve overall test coverage and setup more actions to run the tests. For more 
-information about the testing and CI, see the [Testing and Deployment](https://uaf-arctic-eco-modeling.github.io/dvm-dos-tem/software_development_info.html#testing-and-deployment) of the User Guide.
+Run the Mechanical tests in the same Docker environment used by CI:
+
+    $ ./scripts/test.sh mechanical --size fast --size medium
+
+This command requires the `dvmdostem-dev` service to be running. Build the image
+with `./docker-build-wrapper.sh dev`, configure `.env` as described above, and
+start the service with `docker compose up -d dvmdostem-dev`. The command currently
+validates the supported pytest configuration behavior and builds and runs the
+GoogleTest runner through Make and SCons. It does not evaluate scientific model
+outputs.
+
+The other supported suites are:
+
+    $ ./scripts/test.sh integration --size medium
+    $ ./scripts/test.sh objective --size slow
+
+The integration suite exercises operational model workflows. The objective
+suite evaluates approved numerical expectations. Use
+`./scripts/test.sh list mechanical --size fast` to inspect a selection before
+running it.
+
+CI builds the Docker image and compiles the `dvmdostem` binary once, then runs
+the Mechanical, Integration, and Scientific-objective jobs using the shared
+harness. For more information about testing and CI, see the
+[Testing chapter](https://uaf-arctic-eco-modeling.github.io/dvm-dos-tem/testing.html)
+and [Testing and Deployment](https://uaf-arctic-eco-modeling.github.io/dvm-dos-tem/software_development_info.html#testing-and-deployment)
+in the User Guide.
 
 > [!WARNING]
 > Sept 2022 - We are in the process of updating the entire documentation

@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "owners": {
+    "code_maintainer": "@model-maintainers"
+  },
+  "scenarios": [
+    {
+      "id": "restart-stage-workflow",
+      "path": "pyddt/tests/test_restart_run_mechanics.py",
+      "owner": "@model-maintainers"
+    },
+    {
+      "id": "basic-model-run",
+      "path": "pyddt/tests/test_runnable_example.py",
+      "owner": "@model-maintainers"
+    },
+    {
+      "id": "sensitivity-example",
+      "path": "pyddt/tests/test_sensitivity_example.py",
+      "owner": "@model-maintainers"
+    },
+    {
+      "id": "climate-driving-objective",
+      "path": "pyddt/tests/test_scientific_objective_input.py",
+      "owner": "@model-maintainers"
+    }
+  ],
+  "bundles": [
+    {
+      "id": "dvmdostem-standard",
+      "lock": "testing-data/bundle-lock.json",
+      "owner": "@model-maintainers"
+    }
+  ],
+  "quarantines": [
+    {
+      "id": "climate-driving-objective",
+      "path": "pyddt/tests/test_scientific_objective_input.py",
+      "reason": "The test exposes the known Climate::monthly2daily interpolation defect and checks unresolved climate-unit and precipitation-partition behavior; it is expected to fail until the model behavior is corrected and agreed.",
+      "owner": "@model-maintainers",
+      "expires_on": "2027-06-30"
+    }
+  ],
+  "coverage": {
+    "command": "./scripts/test.sh coverage",
+    "critical_paths": [
+      "pyddt/src/pyddt/util/config.py",
+      "pyddt/src/pyddt/util/general.py",
+      "pyddt/src/pyddt/util/outspec.py",
+      "pyddt/src/pyddt/util/param.py",
+      "pyddt/src/pyddt/util/test_data.py",
+      "pyddt/src/pyddt/util/expectations.py",
+      "pyddt/src/pyddt/util/scientific_objective.py",
+      "pyddt/src/pyddt/util/comparison_artifacts.py"
+    ]
+  }
+}

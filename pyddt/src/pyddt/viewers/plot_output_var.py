@@ -12,6 +12,8 @@ import matplotlib.gridspec as gridspec
 import argparse
 import textwrap
 
+from pyddt.util.netcdf import identify_crs_variables
+
 
 
 
@@ -76,9 +78,9 @@ if __name__ == '__main__':
       nc_vars = [var for var in ncFile.variables]
 
 
-      # Should be determined more neatly.
+      crs_variables = set(identify_crs_variables(ncFile))
       for var in nc_vars:
-        if var == 'time' or 'grid_mapping_name' in ncFile[var].ncattrs():
+        if var == 'time' or var in crs_variables:
           pass # Can't plot these...
         else:
           plotting_var = var

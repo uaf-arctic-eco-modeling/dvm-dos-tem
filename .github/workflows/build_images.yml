@@ -29,6 +29,7 @@ on:
       - 'requirements_general_dev.txt'
       - 'requirements_mapping.txt'
       - 'scripts/ci/ensure-dev-image.sh'
+      - '.github/actions/ensure-dev-image/action.yml'
       - '.github/workflows/build_images.yml'
 
 jobs:
@@ -36,13 +37,13 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: read
-      packages: write
+      packages: read
     outputs:
       deps_tag: ${{ steps.ensure-image.outputs.deps_tag }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: source
 
@@ -51,6 +52,10 @@ jobs:
         working-directory: source
 
       - name: Setup environment
+        # V_TAG is the human-facing local tag expected by docker-compose.
+        # The image cache itself uses the content-derived deps_tag computed by
+        # the composite action below, so ordinary source commits do not
+        # invalidate the dependency image cache.
         working-directory: source
         run: |
           GIT_VERSION="$(git describe --tags)"
@@ -58,7 +63,8 @@ jobs:
 
       - name: Build or reuse image
         id: ensure-image
-        run: bash scripts/ci/ensure-dev-image.sh "${{ inputs.target || 'dev' }}"
-        working-directory: source
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # This local action restores a docker save archive before consulting
+        # GHCR, then builds and saves a new archive only when both caches miss.
+        uses: ./source/.github/actions/ensure-dev-image
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}

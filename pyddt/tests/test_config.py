@@ -50,6 +50,14 @@ SAMPLE_CONFIG = textwrap.dedent('''\
     }
     ''')
 
+NESTED_CONFIG = textwrap.dedent('''\
+    {
+      "stage_settings": {
+        "sp": { "env": true, "bgc": true }
+      }
+    }
+    ''')
+
 # Missing comma between the two "IO" members - a realistic typo.
 MALFORMED_CONFIG = textwrap.dedent('''\
     {
@@ -75,6 +83,32 @@ def malformed_config_file(tmp_path):
   return str(cfg)
 
 
+@pytest.fixture
+def nested_config_file(tmp_path):
+  cfg = tmp_path / "nested_config.js"
+  cfg.write_text(NESTED_CONFIG)
+  return str(cfg)
+
+
+# ---------------------------------------------------------------------------
+# Parsing values supplied by the command line
+# ---------------------------------------------------------------------------
+
+def test_parse_config_value_json_scalars():
+  assert config._parse_config_value('42') == 42
+  assert config._parse_config_value('3.14') == pytest.approx(3.14)
+  assert config._parse_config_value('true') is True
+  assert config._parse_config_value('false') is False
+  assert config._parse_config_value('null') is None
+  assert config._parse_config_value('"hello"') == 'hello'
+
+
+def test_parse_config_value_preserves_non_json_strings():
+  assert config._parse_config_value('True') == 'True'
+  assert config._parse_config_value('False') == 'False'
+  assert config._parse_config_value('output/new') == 'output/new'
+
+
 # ---------------------------------------------------------------------------
 # Reading the shipped config.js
 # ---------------------------------------------------------------------------
@@ -83,6 +117,19 @@ def test_get_input_paths_reads_shipped_config():
   paths = config.get_input_paths(SHIPPED_CONFIG, verbose=False)
   assert len(paths) > 0
   assert all(isinstance(p, str) for p in paths)
+
+
+def test_get_input_paths_contains_known_path():
+  paths = config.get_input_paths(SHIPPED_CONFIG, verbose=False)
+  assert (
+      'demo-data/cru-ts40_ar5_rcp85_ncar-ccsm4_toolik_field_station_10x10/'
+      'historic-climate.nc'
+  ) in paths
+
+
+def test_get_input_paths_returns_unique_paths():
+  paths = config.get_input_paths(SHIPPED_CONFIG, verbose=False)
+  assert len(paths) == len(set(paths))
 
 
 def test_list_config_keys_shipped_config_all():
@@ -147,6 +194,38 @@ def test_set_config_value_numeric_and_bool(sample_config_file):
   assert reloaded['model_settings']['dynamic_lai'] is False
 
 
+def test_set_config_value_true_boolean(sample_config_file):
+  config.set_config_value(sample_config_file, 'model_settings.dynamic_lai', True, verbose=False)
+
+  with open(sample_config_file) as f:
+    reloaded = commentjson.loads(f.read())
+  assert reloaded['model_settings']['dynamic_lai'] is True
+
+
+def test_set_config_value_preserves_key_order(sample_config_file):
+  config.set_config_value(sample_config_file, 'IO.output_dir', 'new_output/', verbose=False)
+
+  with open(sample_config_file) as f:
+    new_raw = f.read()
+  assert new_raw.index('"output_dir"') < new_raw.index('"output_interval"')
+
+
+def test_set_config_value_verbose_output(sample_config_file, capsys):
+  config.set_config_value(sample_config_file, 'IO.output_dir', 'new_output/', verbose=True)
+  captured = capsys.readouterr()
+  assert 'IO.output_dir' in captured.out
+
+
+def test_set_config_value_nested_key_three_levels(nested_config_file):
+  config.set_config_value(
+      nested_config_file, 'stage_settings.sp.bgc', False, verbose=False
+  )
+
+  with open(nested_config_file) as f:
+    reloaded = commentjson.loads(f.read())
+  assert reloaded['stage_settings']['sp']['bgc'] is False
+
+
 # ---------------------------------------------------------------------------
 # set_config_value error handling
 # ---------------------------------------------------------------------------
@@ -159,6 +238,11 @@ def test_set_config_value_missing_key_raises(sample_config_file):
 def test_set_config_value_missing_parent_raises(sample_config_file):
   with pytest.raises(KeyError):
     config.set_config_value(sample_config_file, 'does.not.exist', 'x', verbose=False)
+
+
+def test_set_config_value_missing_intermediate_key_raises(sample_config_file):
+  with pytest.raises(KeyError):
+    config.set_config_value(sample_config_file, 'IO.does_not.exist', 'x', verbose=False)
 
 
 def test_set_config_value_non_object_parent_raises(sample_config_file):

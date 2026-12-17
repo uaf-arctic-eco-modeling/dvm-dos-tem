@@ -29,6 +29,7 @@ dependencies = [
   "pandas",
   "matplotlib",
   "netCDF4",
+  "cfunits",
   "lhsmdu",
   "xarray"
 ]
@@ -45,5 +46,27 @@ pyddt-param = "pyddt.util.param:main"
 pyddt-swd = "pyddt.util.setup_working_directory:main"
 pyddt-outspec = "pyddt.util.outspec:main"
 pyddt-qcal = "pyddt.util.qcal:main"
+pyddt-runmonitor = "pyddt.util.runmonitor:main"
+pyddt-region-resume = "pyddt.util.region_resume:main"
+pyddt-preflight = "pyddt.util.preflight:main"
 pyddt-config = "pyddt.util.config:main"
+pyddt-netcdf = "pyddt.util.netcdf:main"
+pyddt-output = "pyddt.util.output:main"
+pyddt-test-data = "pyddt.util.test_data:main"
+pyddt-validate-expectation = "pyddt.util.expectations:main"
+pyddt-evaluate-expectation = "pyddt.util.scientific_objective:main"
+pyddt-publish-comparison = "pyddt.util.comparison_artifacts:main"
 
+[tool.pytest.ini_options]
+markers = [
+  "mechanical: verifies an operational contract without scientific judgment",
+  "scientific_objective: checks an approved numerical scientific expectation",
+  "scientific_subjective: supports review of an intentional output change",
+  "unit: exercises one focused module or operation",
+  "component: exercises a module or closely related set of modules",
+  "model: exercises the model executable",
+  "workflow: exercises multiple model components or stages",
+  "fast: expected to complete quickly with small deterministic inputs",
+  "medium: requires bounded model or build execution",
+  "slow: requires broad or expensive execution",
+]

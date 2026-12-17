@@ -1,3 +1,5 @@
+.. _mads-assisted-calibration:
+
 .. # with overline, for parts
    * with overline, for chapters
    =, for sections
@@ -77,6 +79,11 @@ targets).
 There are other settings available to you as well concerning the number of years
 to run each stages , the site to run, and the working directory to you would like
 the runs to take place in.
+
+For a current, runnable example of the Python Sensitivity interface, see
+:ref:`Sensitivity Analysis <sensitivity-analysis-tutorial>`.
+This page provides the larger workflow context and explains how the resulting
+Sensitivity Analysis can feed the MADS-assisted calibration stage.
 
 .. note:: 
    

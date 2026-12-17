@@ -6,6 +6,8 @@ import subprocess
 import shutil
 import pandas as pd
 
+from pyddt.util import config as pyddt_config
+
 from . import basedriver
 
 from ..util import param
@@ -126,7 +128,7 @@ class MadsTEMDriver(basedriver.BaseDriver):
     # Adjust run mask for appropriate pixel
     runmask.cmdline_entry([
       '--reset',
-      '--yx',self.PXy, self.PXx,
+      '--yx', str(self.PXy), str(self.PXx),
       '{}/run-mask.nc'.format(run_dir)
     ])
 
@@ -186,8 +188,7 @@ class MadsTEMDriver(basedriver.BaseDriver):
     CONFIG_FILE = os.path.join(run_dir, 'config/config.js')
 
     # Read the existing data into memory
-    with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
-      config =   json.load(f) # hey there...
+    config = pyddt_config.load_config(CONFIG_FILE)
 
     config['IO']['output_nc_eq'] = 1 # Modify value...
 
@@ -248,12 +249,12 @@ class MadsTEMDriver(basedriver.BaseDriver):
     -------
     None
     '''
-    for param in self.params:
-      param.update_inplace(param['val'],
+    for parameter in self.params:
+      param.update_inplace(parameter['val'],
                         os.path.join(self.work_dir, 'run', 'parameters'),
-                        param['name'],
-                        param['cmtnum'],
-                        param['pftnum'])
+                        parameter['name'],
+                        parameter['cmtnum'],
+                        parameter['pftnum'])
     return None
 
   def run(self):

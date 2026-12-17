@@ -41,8 +41,8 @@
 
    - Go to GitHub and open a Pull Request with base `master` and compare
      `release/vN.N.N`.
-   - GitHub Actions CI (doctests and smoke tests) will run automatically on the
-     Pull Request targeting `master`.
+   - GitHub Actions CI (Mechanical, Integration, and smoke tests) will run
+     automatically on the Pull Request targeting `master`.
    - Once the checks pass and reviews are complete, merge the Pull Request
      into `master`.
 

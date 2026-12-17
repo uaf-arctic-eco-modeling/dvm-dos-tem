@@ -18,6 +18,7 @@ import subprocess
 from contextlib import contextmanager
 
 import pyddt.drivers.basedriver
+import pyddt.util.config
 import pyddt.util.param
 import pyddt.util.runmask
 import pyddt.util.output
@@ -794,7 +795,7 @@ class Sensitivity(pyddt.drivers.basedriver.BaseDriver):
     # Adjust run mask for appropriate pixel
     pyddt.util.runmask.cmdline_entry([
       '--reset',
-      '--yx',self.PXy, self.PXx,
+      '--yx', str(self.PXy), str(self.PXx),
       '{}/run-mask.nc'.format(sample_specific_folder)
     ])
 
@@ -848,8 +849,7 @@ class Sensitivity(pyddt.drivers.basedriver.BaseDriver):
     # Adjust the config file
     CONFIG_FILE = os.path.join(sample_specific_folder, 'config/config.js')
     # Read the existing data into memory
-    with open(CONFIG_FILE, 'r') as f:
-      config = json.load(f)
+    config = pyddt.util.config.load_config(CONFIG_FILE)
 
     # we need netcdf outputs for eq stage
     config['IO']['output_nc_eq'] = 1 # Modify value...
@@ -1481,16 +1481,3 @@ class Sensitivity(pyddt.drivers.basedriver.BaseDriver):
       savename = os.path.join(self.work_dir, "sample_matrix_distributions.png")
       print(f"Saving plot {savename}")
       plt.savefig(savename)
-
-if __name__ == '__main__':
-  import doctest
-  doctest.testmod()
-  
-  # For some reason if the exteral testfile is run here as well as the testmod()
-  # function, the external test file fails! The external testfile runs fine on
-  # its own, (e.g.: python -m doctest doctests_Sensitivity.py) and if you run 
-  # the external testfile here by itself (without also calling 
-  # doctest.testmod()) then it works. But if you run both of them here, then 
-  # a couple of the tests in the external testfile fail??? So commenting out
-  # for now.
-  #doctest.testfile("doctests_Sensitivity.md")
