@@ -209,7 +209,7 @@
 0.00001     0.00001     0.00001      0.00001      0.00001      0.00001      0.00001      0.0000       0.0000       0.0000           //gl_c:cuticularconductance
 930         930         930          930          930          930          930          0            0            0                //vpd_open:vpd(pa)forleafstomatafullyopenness
 4100        4100        4100         4100         4100         4100         4100         0            0            0                //vpd_close:vpd(pa)forleafstomatafullyclosure
-75          75          75           75           75           75           0.0          75           0.0          0.0              //ppfd50:
+75          75          75           75           75           75           75           0.0          0.0          0.0              //ppfd50:
 0.0         0.0         0.0          0.0          0.0          0.0          0.0          0.0          0.0          0.0              //initvegwater:initialinterceptedrainwaterincanopy
 0.0         0.0         0.0          0.0          0.0          0.0          0.0          0.0          0.0          0.0              //initvegsnow:initialinterceptedsnowwaterincanopy
 //===========================================================
