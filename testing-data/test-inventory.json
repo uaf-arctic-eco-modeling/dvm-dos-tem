@@ -227,6 +227,42 @@
       "size": "medium"
     },
     {
+      "id": "make-soil-ch4-googletest",
+      "kind": "target",
+      "target": "make-soil-ch4-googletest",
+      "suites": ["objective", "ch4"],
+      "category": "scientific-objective",
+      "scope": "unit",
+      "size": "medium"
+    },
+    {
+      "id": "scons-soil-ch4-googletest",
+      "kind": "target",
+      "target": "scons-soil-ch4-googletest",
+      "suites": ["objective", "ch4"],
+      "category": "scientific-objective",
+      "scope": "unit",
+      "size": "medium"
+    },
+    {
+      "id": "make-soil-ch4-characterization-googletest",
+      "kind": "target",
+      "target": "make-soil-ch4-characterization-googletest",
+      "suites": ["characterization", "ch4"],
+      "category": "characterization",
+      "scope": "unit",
+      "size": "medium"
+    },
+    {
+      "id": "scons-soil-ch4-characterization-googletest",
+      "kind": "target",
+      "target": "scons-soil-ch4-characterization-googletest",
+      "suites": ["characterization", "ch4"],
+      "category": "characterization",
+      "scope": "unit",
+      "size": "medium"
+    },
+    {
       "id": "make-googletest",
       "kind": "target",
       "target": "make-googletest",

@@ -14,6 +14,8 @@ Suites:
   mechanical   Operational checks without scientific judgments
   integration  Executable multi-component and multi-stage workflows
   objective    Approved numerical scientific expectations
+  characterization  Reproduce observed behavior, including known defects
+  ch4          CH4 scientific objectives and characterization checks
   comparison   Reviewer-facing scientific-subjective comparisons
   full         All registered tests
   list         Show the tests selected by a suite and its filters
@@ -25,7 +27,7 @@ Diagnostic command:
                test suite and does not enforce a percentage threshold.
 
 Filters may be repeated within an axis (OR) and combine across axes (AND):
-  --category mechanical|scientific-objective|scientific-subjective
+  --category mechanical|scientific-objective|scientific-subjective|characterization
   --scope unit|component|model|workflow
   --size fast|medium|slow
 
@@ -72,7 +74,7 @@ if [[ $suite == "coverage" ]]; then
 fi
 
 case $suite in
-  mechanical|integration|objective|comparison|full|list) ;;
+  mechanical|integration|objective|characterization|ch4|comparison|full|list) ;;
   *)
     usage
     exit 2
@@ -153,6 +155,22 @@ for target in "${targets[@]}"; do
       docker compose exec -T --workdir /work dvmdostem-dev scons test
       docker compose exec -T --workdir /work dvmdostem-dev \
         ./dvmdostem-tests '--gtest_filter=*Calendar*'
+      ;;
+    make-soil-ch4-googletest)
+      run_test_command make test
+      run_test_command \
+        ./dvmdostem-tests '--gtest_filter=SoilCH4.*'
+      ;;
+    scons-soil-ch4-googletest)
+      run_test_command scons test
+      run_test_command \
+        ./dvmdostem-tests '--gtest_filter=SoilCH4.*'
+      ;;
+    make-soil-ch4-characterization-googletest|scons-soil-ch4-characterization-googletest)
+      echo "CH4 characterization: passing tests reproduce known defects."
+      run_test_command "${target%%-*}" test
+      run_test_command \
+        ./dvmdostem-tests '--gtest_filter=SoilCH4Characterization.*'
       ;;
     *)
       echo "Unknown test target: $target" >&2

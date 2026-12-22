@@ -70,7 +70,8 @@ def test_test_inventory_has_unique_owned_paths_and_valid_labels():
     assert len({test["id"] for test in tests}) == len(tests)
 
     valid_categories = {
-        "mechanical", "scientific-objective", "scientific-subjective"
+        "mechanical", "scientific-objective", "scientific-subjective",
+        "characterization",
     }
     valid_scopes = {"unit", "component", "model", "workflow"}
     valid_sizes = {"fast", "medium", "slow"}
@@ -117,3 +118,11 @@ def test_test_inventory_list_includes_suite_column():
     )
     assert "sci-obj" in objective_result.stdout
     assert "scientific-objective" not in objective_result.stdout
+
+
+def test_characterization_is_separate_from_scientific_objectives():
+    """Keep known defects out of the scientific acceptance checks."""
+    tests = _load_json(INVENTORY_FILE)["tests"]
+    for test in tests:
+        if test["category"] == "characterization":
+            assert "objective" not in test["suites"], test["id"]

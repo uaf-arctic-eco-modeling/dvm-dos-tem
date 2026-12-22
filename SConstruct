@@ -239,12 +239,18 @@ test_object_list = [
     Object('obj/CalendarTest.o', 'tests/cpp/CalendarTest.cpp', CXX=compiler,
            CPPPATH=platform_include_path + local_include_paths,
            CPPFLAGS=test_compiler_flags),
-    Object('obj/TEMUtilityFunctions.o', 'src/TEMUtilityFunctions.cpp',
-           CXX=compiler, CPPPATH=platform_include_path,
-           CPPFLAGS=compiler_flags),
-    Object('obj/TEMLogger.o', 'src/TEMLogger.cpp', CXX=compiler,
-           CPPPATH=platform_include_path, CPPFLAGS=compiler_flags),
+    Object('obj/SoilBgcCH4Test.o', 'tests/cpp/SoilBgcCH4Test.cpp',
+           CXX=compiler, CPPPATH=platform_include_path + local_include_paths,
+           CPPFLAGS=test_compiler_flags),
 ]
+test_model = Split("""TEMUtilityFunctions TEMLogger Soil_Bgc Ground Layer SoilLayer
+                      ParentLayer BgcData CohortData EnvData CohortLookup DoubleLinkedList
+                      MineralInfo Moss Organic Snow SoilParent ThermokarstData MineralLayer
+                      OrganicLayer MossLayer SnowLayer""")
+for name in test_model:
+    test_object_list.extend(Object('obj/test_' + name + '.o', 'src/' + name + '.cpp',
+                                   CXX=compiler, CPPPATH=platform_include_path,
+                                   CPPFLAGS=compiler_flags))
 test_libs = Split("""gtest
                      netcdf
                      boost_system

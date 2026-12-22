@@ -139,7 +139,12 @@ GIT_SHA ?= $(shell git describe --abbrev=6 --dirty --always --tags)
 
 
 TEMOBJ = obj/TEM.o
-TESTOBJS = obj/TestMain.o obj/CalendarTest.o obj/TEMUtilityFunctions.o obj/TEMLogger.o
+TEST_MODEL = TEMUtilityFunctions TEMLogger Soil_Bgc Ground Layer SoilLayer \
+             ParentLayer BgcData CohortData EnvData CohortLookup DoubleLinkedList \
+             MineralInfo Moss Organic Snow SoilParent ThermokarstData MineralLayer \
+             OrganicLayer MossLayer SnowLayer
+TESTOBJS = obj/TestMain.o obj/CalendarTest.o obj/SoilBgcCH4Test.o \
+           $(addprefix obj/test_,$(addsuffix .o,$(TEST_MODEL)))
 TEST_CFLAGS = $(filter-out -std=c++11,$(CFLAGS)) -std=c++14
 TEST_INCLUDES = $(INCLUDES) -Iinclude
 
@@ -149,7 +154,7 @@ dvm: $(SOURCES) $(TEMOBJ)
 test: $(TEST_APPNAME)
 
 $(TEST_APPNAME): $(TESTOBJS)
-	$(CC) -o $(TEST_APPNAME) $(TESTOBJS) $(LIBDIR) $(LIBS) -lgtest
+	$(CC) -o $(TEST_APPNAME) $(TESTOBJS) $(LIBDIR) $(LIBS) -lgtest $(MPILFLAGS) $(OMPLFLAGS)
 
 obj/TestMain.o: tests/cpp/TestMain.cpp
 	$(CC) $(TEST_CFLAGS) $(TEST_INCLUDES) $< -o $@
@@ -157,12 +162,11 @@ obj/TestMain.o: tests/cpp/TestMain.cpp
 obj/CalendarTest.o: tests/cpp/CalendarTest.cpp include/TEMUtilityFunctions.h
 	$(CC) $(TEST_CFLAGS) $(TEST_INCLUDES) $< -o $@
 
-obj/TEMUtilityFunctions.o: src/TEMUtilityFunctions.cpp
-	$(CC) $(CFLAGS) $(INCLUDES) $< -o $@
+obj/SoilBgcCH4Test.o: tests/cpp/SoilBgcCH4Test.cpp include/Soil_Bgc.h
+	$(CC) $(TEST_CFLAGS) $(TEST_INCLUDES) $< -o $@
 
-obj/TEMLogger.o: src/TEMLogger.cpp
-	$(CC) $(CFLAGS) $(INCLUDES) $< -o $@
-
+obj/test_%.o: src/%.cpp $(wildcard include/*.h)
+	$(CC) $(CFLAGS) $(MPICFLAGS) $(OMPCFLAGS) $(INCLUDES) $(MPIINCLUDES) $< -o $@
 
 lib: $(SOURCES) 
 	$(CC) -o libTEM.so -shared $(INCLUDES) $(addprefix obj/, $(OBJECTS)) $(LIBDIR) $(LIBS) $(MPILFLAGS) $(OMPLFLAGS)

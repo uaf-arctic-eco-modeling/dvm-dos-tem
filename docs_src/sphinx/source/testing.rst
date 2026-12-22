@@ -13,7 +13,8 @@ Test organization
 Every registered test has three independent labels:
 
 * **Category** describes the purpose of the assertion:
-  ``mechanical``, ``scientific-objective``, or ``scientific-subjective``.
+  ``mechanical``, ``scientific-objective``, ``scientific-subjective``, or
+  ``characterization``.
 * **Scope** describes the breadth of execution: ``unit``, ``component``,
   ``model``, or ``workflow``.
 * **Size** describes approximate execution cost: ``fast``, ``medium``, or
@@ -27,9 +28,14 @@ Named suites are views over the inventory and may overlap:
   such as restart and runnable-example scenarios.
 * ``objective`` checks approved numerical expectations. Scenarios are added as
   expectation manifests become available.
+* ``characterization`` records observed behavior, including known defects.
+  A pass means the observation was reproduced. A failure after a correction
+  may be expected and calls for review.
+* ``ch4`` runs both scientific-objective and characterization checks for
+  soil CH4. Use the category filter to run either group separately.
 * ``comparison`` produces reviewer-facing evidence for intentional scientific
   changes. It does not update approved expectations automatically.
-* ``full`` runs all registered tests.
+* ``full`` runs all registered tests, including characterization checks.
 
 The category, scope, and size labels are independent from suite membership.
 For example, a restart scenario can be both ``mechanical`` and
@@ -53,6 +59,9 @@ OR:
 
 .. code:: shell
 
+   $ ./scripts/test.sh list full --category characterization
+   $ ./scripts/test.sh characterization
+   $ ./scripts/test.sh ch4 --category scientific-objective
    $ ./scripts/test.sh mechanical --category mechanical --size fast
    $ ./scripts/test.sh list mechanical --scope component --size fast
 
@@ -93,7 +102,13 @@ workflows use immutable releases from
 ``testing-data/bundle-lock.json`` file pins the release URL, archive digest,
 and size; it is the reproducibility boundary for model inputs.
 
-Scientific-objective tests use expectation manifests to declare approved
+Keep characterization tests out of the ``objective`` suite. For example,
+``SoilCH4Characterization`` reproduces reported diffusive escape without
+stock loss. When correcting that defect, replace the baseline assertion with
+a carbon balance check in ``SoilCH4``, the scientific-objective group.
+See ``tests/SoilBgcCH4.md`` for the isolated process experiments.
+
+Scientific-objective scenario tests use expectation manifests to declare approved
 values, selected outputs, tolerances, missing-value policy, provenance, and
 owners. Scientific-subjective comparisons produce reviewable JSON, Markdown,
 and plot artifacts; they do not change expectation manifests as a side effect.

@@ -8,7 +8,8 @@ from pathlib import Path
 
 INVENTORY = Path(__file__).parents[1] / "testing-data" / "test-inventory.json"
 AXES = ("category", "scope", "size")
-SUITES = ("mechanical", "integration", "objective", "comparison", "full")
+SUITES = ("mechanical", "integration", "objective", "characterization",
+          "ch4", "comparison", "full")
 
 
 def load_inventory():
@@ -39,7 +40,7 @@ def parse_args(argv=None):
     for axis in AXES:
       subparser.add_argument("--" + axis, action="append", choices={
           "category": ("mechanical", "scientific-objective",
-                       "scientific-subjective"),
+                       "scientific-subjective", "characterization"),
           "scope": ("unit", "component", "model", "workflow"),
           "size": ("fast", "medium", "slow"),
       }[axis])

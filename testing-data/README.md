@@ -59,6 +59,10 @@ Filters combine across axes with AND and repeated values within one axis with
 OR. The complete labelled inventory is in
 [`test-inventory.json`](test-inventory.json). `objective` and `comparison`
 remain valid suite names as their owned scenarios are added.
+Use `./scripts/test.sh list full --category characterization` to find tests
+that document observed behavior, including known errors. These run under
+`characterization` and `full` by default. Passing a characterization check
+confirms reproduction of the baseline.
 
 `./scripts/test.sh integration --size medium` resolves and verifies
 `bundle-lock.json`, then uses the extracted bundle through the owned scenarios.
