@@ -150,7 +150,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // single-pixel CMT6 testing.
 
   static std::ofstream ch4_csv(
-      "/data/workflows/ch4_fixes/CH4-00/ch4_diagnostics.csv",
+      "/data/workflows/ch4_fixes/CH4-01/ch4_diagnostics.csv",
       std::ios::out | std::ios::trunc
   );
 
@@ -195,7 +195,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "negative_ch4_count,"
           << "nonfinite_ch4_count,"
           << "nonfinite_oxid_count,"
-          << "nonfinite_residual_count\n";
+          << "nonfinite_residual_count,"
+          << "max_oxid_stiffness,"
+          << "stiff_oxidation_count\n";
 
       ch4_csv_header_written = true;
   }
@@ -211,7 +213,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // C [umol/L] = C[umol/mol] / [L/mol] = [ppb] / 1000 / 24.45
   // C [umol/L] = C[ppb] / 24450
   const double upper_bound = ed->atmospheric_ch4 / 24450;
-  // Defining hourly time step
+  // CH4-01: Each reaction iteration represents one hour.
+  const double dt_hr = 1.0;
+  // Legacy diffusion timestep retained until the diffusion correction.
+  // Its units are inconsistent with hourly diffusivity.
   double dt = 1.0 / HR_IN_DAY;
   // Unit conversion factors
   // Rates are in umol L^-1 hr^-1 unless stated in variable name
@@ -289,7 +294,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // Defining number of layers for solving (including boundaries)
   int numlay = numsoill + 1;
 
-  // Storing pool + reaction term * dt prior to solver for calculating efflux
+  // Storing pool + reaction term * dt_hr prior to solver for calculating efflux
   double prev_pool_R[MAX_SOI_LAY] = {0};
 
   // For storing methane movement data by layer for output
@@ -353,6 +358,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
   // Oxidation diagnostics
   double max_oxid_fraction = 0.0;
+  double max_oxid_stiffness = 0.0;
+  int stiff_oxidation_count = 0;
 
   double min_ch4_concentration =
       std::numeric_limits<double>::infinity();
@@ -630,6 +637,18 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
         // Fan 2013 Eq 18, Vmax and km are Michaelis-Menten kinetics parameters.
         // Plant is added here to account for 50% rhizospheric oxidation in the same layer
+        // CH4-01: Low-concentration microbial oxidation stiffness.
+        const double effective_vmax = (1.0 - saturated_fraction)
+            * calpar.oxidVmax_ch4 * TResp_unsat;
+        if (calpar.oxidkm_ch4 > 0.0 && std::isfinite(effective_vmax)) {
+          const double oxid_stiffness = dt_hr * effective_vmax
+              / calpar.oxidkm_ch4;
+          max_oxid_stiffness = std::max(max_oxid_stiffness, oxid_stiffness);
+          if (oxid_stiffness > 1.0) {
+            ++stiff_oxidation_count;
+          }
+        }
+
         oxid = (1 - saturated_fraction) * (calpar.oxidVmax_ch4 * currl->ch4 * TResp_unsat / (calpar.oxidkm_ch4 + currl->ch4)) + plant;
 
         if (oxid < 0.000001){
@@ -644,7 +663,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         } else if (currl->ch4 > 0.0) {
 
             const double oxid_fraction =
-                oxid * dt / currl->ch4;
+                oxid * dt_hr / currl->ch4;
 
             max_oxid_fraction = std::max(
                 max_oxid_fraction,
@@ -660,35 +679,35 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         oxid_gm2hr = oxid * convert_umolL_to_gm2;
 
         // accumulating to monthly to add to RH output
-        ch4_oxid_monthly[il] += oxid_gm2hr;
+        ch4_oxid_monthly[il] += oxid_gm2hr * dt_hr;
 
         // Production:
         // Fan Eq. 9: rate constant * carbon pool * Q10
         // Saturated fraction required carbon pool extraction d_soi2soi.ch4
         if (tmp_sois.rawc[il] > 0.0){
           prod_rawc_ch4[il] = saturated_fraction * (krawc_ch4 * tmp_sois.rawc[il] * TResp_sat);
-          bd->d_soi2soi.ch4_rawc[il] += fmin(prod_rawc_ch4[il], tmp_sois.rawc[il]);
+          bd->d_soi2soi.ch4_rawc[il] += fmin(prod_rawc_ch4[il] * dt_hr, tmp_sois.rawc[il]);
         } else {
           prod_rawc_ch4[il] = 0.0;
         }
 
         if (tmp_sois.soma[il] > 0.0){
           prod_soma_ch4[il] = saturated_fraction * (ksoma_ch4 * tmp_sois.soma[il] * TResp_sat);
-          bd->d_soi2soi.ch4_soma[il] += fmin(prod_soma_ch4[il], tmp_sois.soma[il]);
+          bd->d_soi2soi.ch4_soma[il] += fmin(prod_soma_ch4[il] * dt_hr, tmp_sois.soma[il]);
         } else {
           prod_soma_ch4[il] = 0.0;
         }
 
         if (tmp_sois.sompr[il] > 0.0){
           prod_sompr_ch4[il] = saturated_fraction * (ksompr_ch4 * tmp_sois.sompr[il] * TResp_sat);
-          bd->d_soi2soi.ch4_sompr[il] += fmin(prod_sompr_ch4[il], tmp_sois.sompr[il]);
+          bd->d_soi2soi.ch4_sompr[il] += fmin(prod_sompr_ch4[il] * dt_hr, tmp_sois.sompr[il]);
         } else {
           prod_sompr_ch4[il] = 0.0;
         }
 
         if (tmp_sois.somcr[il] > 0.0){
           prod_somcr_ch4[il] = saturated_fraction * (ksomcr_ch4 * tmp_sois.somcr[il] * TResp_sat);
-          bd->d_soi2soi.ch4_somcr[il] += fmin(prod_somcr_ch4[il], tmp_sois.somcr[il]);
+          bd->d_soi2soi.ch4_somcr[il] += fmin(prod_somcr_ch4[il] * dt_hr, tmp_sois.somcr[il]);
         } else {
           prod_somcr_ch4[il] = 0.0;
         }
@@ -697,22 +716,22 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
         // DIAGNOSTIC: production using existing
         // hourly flux accumulation convention
-        reported_production += prod_gm2hr;
+        reported_production += prod_gm2hr * dt_hr;
 
         // Fan 2013 Eq. 9, converted back to umolL^-1hr^-1 for solver
         prod = (convert_gm2_to_umolL)*prod_gm2hr;
 
         // Accumulating to daily fluxes
-        plant_gm2day += plant_gm2hr; // cumulated over 1 day, 24 time steps, Y.MI - in units of g m^-2 day^-1
+        plant_gm2day += plant_gm2hr * dt_hr; // cumulated over 1 day, 24 time steps, Y.MI - in units of g m^-2 day^-1
 
-        oxid_gm2day += oxid_gm2hr; // cumulated over 1 day, 24 time steps, Y.MI
+        oxid_gm2day += oxid_gm2hr * dt_hr; // cumulated over 1 day, 24 time steps, Y.MI
 
-        ebul_gm2day += ebul_gm2hr;               // cumulated over 1 time step, 1 hour - in units of g m^-2 day^-1
-        ebul_efflux_gm2day += ebul_efflux_gm2hr; // cumulated over 1 time step, 1 hour - in units of g m^-2 day^-1
+        ebul_gm2day += ebul_gm2hr * dt_hr;               // cumulated over 1 time step, 1 hour - in units of g m^-2 day^-1
+        ebul_efflux_gm2day += ebul_efflux_gm2hr * dt_hr; // cumulated over 1 time step, 1 hour - in units of g m^-2 day^-1
 
         // Accumulating ebullitions per layer across timesteps for output
-        ch4_ebul_layer[il] += ebul_gm2hr;
-        ch4_oxid_layer[il] += oxid_gm2hr;
+        ch4_ebul_layer[il] += ebul_gm2hr * dt_hr;
+        ch4_oxid_layer[il] += oxid_gm2hr * dt_hr;
 
         // modifying the reaction term to include inward and outward fluxes
         // only consider ebullition if it removes ch4 from the soil pool
@@ -720,28 +739,28 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
         // DIAGNOSTIC: reaction amounts supplied to solver
         budget.production +=
-            prod * dt * convert_umolL_to_gm2;
+            prod * dt_hr * convert_umolL_to_gm2;
 
         budget.oxidation +=
-            oxid * dt * convert_umolL_to_gm2;
+            oxid * dt_hr * convert_umolL_to_gm2;
 
         budget.plant +=
-            plant * dt * convert_umolL_to_gm2;
+            plant * dt_hr * convert_umolL_to_gm2;
 
         budget.ebullition +=
-            ebul_efflux * dt * convert_umolL_to_gm2;
+            ebul_efflux * dt_hr * convert_umolL_to_gm2;
 
-        prev_pool_R[il] = currl->ch4 + reaction_term * dt;
+        prev_pool_R[il] = currl->ch4 + reaction_term * dt_hr;
 
         if (currl->prevl->isMoss){
           // impose atmospheric concentration for upper boundary
-          solver_rhs[il] = alpha * upper_bound + (1 - 2 * alpha) * currl->ch4 + alpha * currl->nextl->ch4 + dt * reaction_term;
+          solver_rhs[il] = alpha * upper_bound + (1 - 2 * alpha) * currl->ch4 + alpha * currl->nextl->ch4 + dt_hr * reaction_term;
         } else if (currl->nextl->isRock){
         // impose closed boundary condition (i.e. zero flux) at lower boundary
-        solver_rhs[il] = alpha * currl->prevl->ch4 + (1 - 2 * alpha) * currl->ch4 + alpha * currl->ch4 + dt * reaction_term;
+        solver_rhs[il] = alpha * currl->prevl->ch4 + (1 - 2 * alpha) * currl->ch4 + alpha * currl->ch4 + dt_hr * reaction_term;
       } else {
         // otherwise use standard discretization
-        solver_rhs[il] = alpha * currl->prevl->ch4 + (1 - 2 * alpha) * currl->ch4 + alpha * currl->nextl->ch4 + dt * reaction_term;
+        solver_rhs[il] = alpha * currl->prevl->ch4 + (1 - 2 * alpha) * currl->ch4 + alpha * currl->nextl->ch4 + dt_hr * reaction_term;
       }
 
       currl = currl->prevl;
@@ -806,7 +825,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
     // In our matrix form this looks similarly to
     // A X = B + f(u,x)
-    // where f(u,x) = dt * (prod - oxid - plant - ebul)
+    // where f(u,x) = dt_hr * (prod - oxid - plant - ebul)
     // to be converted to a pool for comparison with
     // current ch4 pool distribution. A is our
     // tridiagonal matrix which we can remove a factor
@@ -835,6 +854,15 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         if (!std::isfinite(currl->ch4)) {
 
             ++nonfinite_ch4_count;
+            // Fail fast for this isolated numerical experiment.
+            std::cerr << "CH4-01: Non-finite methane concentration"
+                      << ", simulation day: " << ch4_simulation_day
+                      << ", day index: " << id
+                      << ", hourly step: " << j
+                      << ", layer: " << il
+                      << ", depth: " << currl->z << std::endl;
+            ch4_csv.flush();
+            throw std::runtime_error("CH4-01: Non-finite methane concentration");
 
         } else {
 
@@ -998,7 +1026,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << negative_ch4_count << ","
       << nonfinite_ch4_count << ","
       << nonfinite_oxid_count << ","
-      << nonfinite_residual_count
+      << nonfinite_residual_count << ","
+      << max_oxid_stiffness << ","
+      << stiff_oxidation_count
 
       << '\n';
 
