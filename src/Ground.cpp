@@ -39,6 +39,17 @@ struct CH4Snapshot {
     }
   }
 };
+
+// CH4-12b-02: retain methane mass during numerical thickness adjustment.
+void ch4_resize(Layer* l, double new_dz) {
+  const double mass_proxy = l->ch4 * l->dz;
+  if (!std::isfinite(new_dz) || new_dz < 0.0 ||
+      (new_dz == 0.0 && mass_proxy != 0.0)) {
+    throw std::runtime_error("CH4-12b: invalid methane-bearing layer resize");
+  }
+  l->ch4 = new_dz > 0.0 ? mass_proxy / new_dz : 0.0;
+  l->dz = new_dz;
+}
 CH4Snapshot ch4_pair(const Layer* a, const Layer* b = nullptr) {
   CH4Snapshot s; s.add(a); s.add(b); return s;
 }
@@ -1338,7 +1349,9 @@ COMBINEBEGIN:
       lstshlwl=NULL;
     } else if (organic.shlwnum ==1) { //only change the 'dz' dependent
                                       //  properties of layer
-      fstshlwl->dz = organic.shlwdz[0];
+      const auto resize_before = ch4_pair(fstshlwl);
+      ch4_resize(fstshlwl, organic.shlwdz[0]);
+      ch4_log("resizeShallowSingle", resize_before, ch4_pair(fstshlwl));
       SoilLayer* shlwsl = dynamic_cast<SoilLayer*>(fstshlwl);
       shlwsl->derivePhysicalProperty();
     } else {
@@ -1487,7 +1500,9 @@ void Ground::redivideDeepLayers() {
       lstdeepl = NULL;
     } else if(organic.deepnum ==1) {
       //only change the properties of layer
-      fstdeepl->dz = organic.deepdz[0];
+      const auto resize_before = ch4_pair(fstdeepl);
+      ch4_resize(fstdeepl, organic.deepdz[0]);
+      ch4_log("resizeDeepSingle", resize_before, ch4_pair(fstdeepl));
       SoilLayer* deepsl = dynamic_cast<SoilLayer*>(fstdeepl);
       deepsl->derivePhysicalProperty();
     } else {
@@ -2242,7 +2257,7 @@ void Ground::getOslThickness5Carbon(SoilLayer* sl, const double &plctop,
     return;
   }
 
-  sl->dz=plbot-pltop;
+  ch4_resize(sl, plbot-pltop);
   double orgsoil_dz_new = sl->dz;
   //need to adjust 'freezing/thawing front depth', if 'fronts'
   //  depth below 'sl->z'
