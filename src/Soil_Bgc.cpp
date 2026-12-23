@@ -203,7 +203,22 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "max_implicit_microbial_fraction,"
           << "ebul_mass_residual,"
           << "max_abs_ebul_step_residual,"
-          << "ebul_limited_count\n";
+          << "ebul_limited_count,"
+          << "max_combined_sink_fraction,"
+          << "max_abs_combined_sink_residual,"
+          << "combined_sink_violation_count,"
+          << "max_combined_excess_conc,"
+          << "max_combined_excess_mass,"
+          << "absolute_sink_violation_count,"
+          << "subnormal_relative_violation_count,"
+          << "worst_violation_c_old,"
+          << "worst_violation_c_new,"
+          << "worst_violation_microbial_rate,"
+          << "worst_violation_plant_rate,"
+          << "worst_violation_hour,"
+          << "worst_violation_layer,"
+          << "daily_microbial_oxidation,"
+          << "daily_rhizospheric_oxidation\n";
 
       ch4_csv_header_written = true;
   }
@@ -399,6 +414,25 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   int nonfinite_residual_count = 0;
   double max_abs_ebul_step_residual = 0.0;
   int ebul_limited_count = 0;
+  double max_combined_sink_fraction = 0.0;
+  double max_abs_combined_sink_residual = 0.0;
+  int combined_sink_violation_count = 0;
+  // CH4-09b diagnostic refinement: retain raw ratio checks and measure
+  // absolute excess independently. Threshold is diagnostic only (umol/L).
+  const double sink_abs_tol = 1e-12;
+  double max_combined_excess_conc = 0.0;
+  double max_combined_excess_mass = 0.0;
+  int absolute_sink_violation_count = 0;
+  int subnormal_relative_violation_count = 0;
+  double worst_violation_fraction = 1.0;
+  double worst_violation_c_old = std::numeric_limits<double>::quiet_NaN();
+  double worst_violation_c_new = worst_violation_c_old;
+  double worst_violation_microbial_rate = worst_violation_c_old;
+  double worst_violation_plant_rate = worst_violation_c_old;
+  int worst_violation_hour = -1;
+  int worst_violation_layer = -1;
+  double daily_microbial_oxidation = 0.0;
+  double daily_rhizospheric_oxidation = 0.0;
 
   for (int j = 1; j <= HR_IN_DAY; j++) { // Time-stepping loop
 
@@ -549,37 +583,22 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       ksompr_ch4 = bgcpar.kdsompr_ch4[il];
       ksomcr_ch4 = bgcpar.kdsomcr_ch4[il];
 
-      //Plant-mediation:
-      double pft_transport[NUM_PFT] = {0};
+      // CH4-09b: plant removal coefficients (h^-1), including both
+      // atmospheric transport and rhizospheric oxidation.
+      double pft_k[NUM_PFT] = {0};
+      double plant_k = 0.0;
       double plant = 0.0;
-
-      for(int ip=0; ip<NUM_PFT; ip++){
-        double layer_pft_froot = cd->m_soil.frootfrac[il][ip];
-
-        // Fan 2013, Eq 19, rate constant for plant-aided CH4 transport
-        // (hr^-1) = 1.0 in (Zhuang, 2004) for depth in cm, here depth in m
-        // See [Shannon and White, 1994; Shannon et al., 1996; Dise, 1993, Walter 1998] 
-        // for pft transport capacity
-        if (currl->tem>0.0){
-          pft_transport[ip] = calpar.ch4_transport_rate * layer_pft_froot * currl->ch4 * chtlu->transport_capacity[ip] * fLAI[ip] * ed->m_soid.rtdpthawpct;
-        } else{
-          pft_transport[ip] = 0.0;
+      for (int ip = 0; ip < NUM_PFT; ++ip) {
+        if (currl->tem > 0.0) {
+          const double k = calpar.ch4_transport_rate * cd->m_soil.frootfrac[il][ip]
+              * chtlu->transport_capacity[ip] * fLAI[ip] * ed->m_soid.rtdpthawpct;
+          if (!std::isfinite(k)) {
+            throw std::runtime_error("CH4-09b: non-finite plant coefficient");
+          }
+          pft_k[ip] = std::max(0.0, k);
+          plant_k += pft_k[ip];
         }
-
-        // Catch for negative values
-        if (pft_transport[ip] < 0.0){
-          pft_transport[ip] = 0.0;
-        }
-
-        // accumulating across all pfts, assuming 50% oxidation in rhizosphere
-        plant += 0.5 * pft_transport[ip];
-
-        //Storing plant transport values for output
-        bd->d_soi2a.ch4_transport[il][ip] = 0.5 * pft_transport[ip] * convert_umolL_to_gm2;
       }
-
-      // unit conversion
-      plant_gm2hr = plant * convert_umolL_to_gm2;
 
       //Oxidation:
       // Accounting for subzero microbial activity but reduced q10
@@ -608,47 +627,80 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           }
         }
 
-        // CH4-09A: backward Euler for microbial oxidation only.
-        // Use the concentration after conservative direct ebullition, before
-        // production and the other explicit sinks. Do not modify the pool
-        // here: the reaction RHS below applies the integrated removal once.
+        // CH4-09b: coupled backward Euler for microbial and total plant sinks.
+        // Production remains explicit and is added after this sink update.
         const double c_old = currl->ch4;
         const double km = calpar.oxidkm_ch4;
+        double c_new = c_old;
         double microbial_oxid = 0.0;
-
         if (!std::isfinite(c_old) || !std::isfinite(effective_vmax) ||
-            !std::isfinite(km) || km <= 0.0 || effective_vmax < 0.0) {
+            !std::isfinite(km) || km <= 0.0 || effective_vmax < 0.0 ||
+            !std::isfinite(plant_k)) {
           ch4_csv.flush();
-          throw std::runtime_error("CH4-09A: invalid oxidation input");
+          throw std::runtime_error("CH4-09b: invalid combined sink input");
         }
-
         if (c_old < 0.0) {
-          // Invalid state from another process: count it, do not repair it
-          // or evaluate Michaelis-Menten outside its physical domain.
+          // Do not clip an invalid incoming state or create carbon.
           ++negative_oxidation_input_count;
-        } else if (c_old > 0.0 && effective_vmax > 0.0) {
-          const double b = km + dt_hr * effective_vmax - c_old;
-          const double disc = std::hypot(b, 2.0 * std::sqrt(km) * std::sqrt(c_old));
-          const double c_new = b >= 0.0
-              ? km * (c_old / (0.5 * b + 0.5 * disc))
-              : 0.5 * disc - 0.5 * b;
-
-          // Evaluate the implicit rate at the positive root. This avoids
-          // cancellation in c_old - c_new for very weak oxidation.
+        } else if (c_old > 0.0) {
+          const double a = 1.0 + dt_hr * plant_k;
+          // Divide quadratic by a: C^2 + b*C - km*c_old/a = 0.
+          const double scaled_old = c_old / a;
+          const double b = km + dt_hr * effective_vmax / a - scaled_old;
+          const double disc = std::hypot(b, 2.0 * std::sqrt(km) * std::sqrt(scaled_old));
+          if (effective_vmax == 0.0) {
+            c_new = scaled_old;
+          } else {
+            c_new = b >= 0.0
+                ? km * (scaled_old / (0.5 * b + 0.5 * disc))
+                : 0.5 * disc - 0.5 * b;
+          }
           microbial_oxid = effective_vmax * (c_new / (km + c_new));
-          max_explicit_microbial_fraction = std::max(
-              max_explicit_microbial_fraction,
+          max_explicit_microbial_fraction = std::max(max_explicit_microbial_fraction,
               dt_hr * (effective_vmax / (km + c_old)));
-          max_implicit_microbial_fraction = std::max(
-              max_implicit_microbial_fraction,
+          max_implicit_microbial_fraction = std::max(max_implicit_microbial_fraction,
               dt_hr * (microbial_oxid / c_old));
         }
-
-        // Preserve existing rhizospheric oxidation and total-rate cutoff.
+        // Evaluate all pathways at the same implicit concentration.
+        // Keep legacy per-PFT overwrite semantics until CH4-11.
+        for (int ip = 0; ip < NUM_PFT; ++ip) {
+          const double atmospheric_rate = c_old > 0.0 ? 0.5 * pft_k[ip] * c_new : 0.0;
+          plant += atmospheric_rate;
+          bd->d_soi2a.ch4_transport[il][ip] = atmospheric_rate * convert_umolL_to_gm2;
+        }
+        plant_gm2hr = plant * convert_umolL_to_gm2;
+        // No small-rate cutoff: retain the coupled solution and 50:50 split.
         oxid = microbial_oxid + plant;
-
-        if (oxid < 0.000001){
-          oxid = 0.0;
+        daily_microbial_oxidation += microbial_oxid * dt_hr * convert_umolL_to_gm2;
+        daily_rhizospheric_oxidation += plant * dt_hr * convert_umolL_to_gm2;
+        if (c_old > 0.0) {
+          const double fraction = dt_hr * (oxid + plant) / c_old;
+          max_combined_sink_fraction = std::max(max_combined_sink_fraction, fraction);
+          const double excess = std::max(0.0, dt_hr * (oxid + plant) - c_old);
+          max_combined_excess_conc = std::max(max_combined_excess_conc, excess);
+          max_combined_excess_mass = std::max(max_combined_excess_mass,
+              excess * convert_umolL_to_gm2);
+          if (excess > sink_abs_tol) ++absolute_sink_violation_count;
+          if (fraction > 1.0 + 1e-10) {
+            ++combined_sink_violation_count;
+            if (std::fpclassify(c_old) == FP_SUBNORMAL ||
+                std::fpclassify(c_new) == FP_SUBNORMAL ||
+                std::fpclassify(microbial_oxid) == FP_SUBNORMAL ||
+                std::fpclassify(plant) == FP_SUBNORMAL) {
+              ++subnormal_relative_violation_count;
+            }
+            if (fraction > worst_violation_fraction) {
+              worst_violation_fraction = fraction;
+              worst_violation_c_old = c_old;
+              worst_violation_c_new = c_new;
+              worst_violation_microbial_rate = microbial_oxid;
+              worst_violation_plant_rate = plant;
+              worst_violation_hour = j;
+              worst_violation_layer = il;
+            }
+          }
+          max_abs_combined_sink_residual = std::max(max_abs_combined_sink_residual,
+              std::abs((c_new - c_old + dt_hr * (oxid + plant)) * convert_umolL_to_gm2));
         }
 
         // DIAGNOSTIC: oxidation stability
@@ -744,17 +796,18 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
             plant * dt_hr * convert_umolL_to_gm2;
 
 
-        prev_pool_R[il] = currl->ch4 + reaction_term * dt_hr;
+        // Use the implicit root directly to avoid cancellation near zero.
+        prev_pool_R[il] = c_new + prod * dt_hr;
 
         if (currl->prevl->isMoss){
           // impose atmospheric concentration for upper boundary
-          solver_rhs[il] = alpha * upper_bound + (1 - 2 * alpha) * currl->ch4 + alpha * currl->nextl->ch4 + dt_hr * reaction_term;
+          solver_rhs[il] = alpha * upper_bound + prev_pool_R[il] - 2 * alpha * currl->ch4 + alpha * currl->nextl->ch4;
         } else if (currl->nextl->isRock){
         // impose closed boundary condition (i.e. zero flux) at lower boundary
-        solver_rhs[il] = alpha * currl->prevl->ch4 + (1 - 2 * alpha) * currl->ch4 + alpha * currl->ch4 + dt_hr * reaction_term;
+        solver_rhs[il] = alpha * currl->prevl->ch4 + prev_pool_R[il] - 2 * alpha * currl->ch4 + alpha * currl->ch4;
       } else {
         // otherwise use standard discretization
-        solver_rhs[il] = alpha * currl->prevl->ch4 + (1 - 2 * alpha) * currl->ch4 + alpha * currl->nextl->ch4 + dt_hr * reaction_term;
+        solver_rhs[il] = alpha * currl->prevl->ch4 + prev_pool_R[il] - 2 * alpha * currl->ch4 + alpha * currl->nextl->ch4;
       }
 
       currl = currl->prevl;
@@ -1025,7 +1078,22 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << max_implicit_microbial_fraction << ","
       << (ebul_direct_net_loss - ebul_efflux_gm2day) << ","
       << max_abs_ebul_step_residual << ","
-      << ebul_limited_count
+      << ebul_limited_count << ","
+      << max_combined_sink_fraction << ","
+      << max_abs_combined_sink_residual << ","
+      << combined_sink_violation_count << ","
+      << max_combined_excess_conc << ","
+      << max_combined_excess_mass << ","
+      << absolute_sink_violation_count << ","
+      << subnormal_relative_violation_count << ","
+      << worst_violation_c_old << ","
+      << worst_violation_c_new << ","
+      << worst_violation_microbial_rate << ","
+      << worst_violation_plant_rate << ","
+      << worst_violation_hour << ","
+      << worst_violation_layer << ","
+      << daily_microbial_oxidation << ","
+      << daily_rhizospheric_oxidation
 
       << '\n';
 
