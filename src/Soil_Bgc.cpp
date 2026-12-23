@@ -223,7 +223,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "physical_layer_count,first_bgc_index,last_bgc_index,"
           << "diffusion_residual,max_abs_diffusion_step_residual,"
           << "abs_diffusion_step_residual,applied_diffusion,"
-          << "full_applied_residual\n";
+          << "full_applied_residual,"
+          << "previous_final_stock,interday_stock_change,abs_interday_stock_change,interday_stock_change_valid,previous_physical_layer_count,physical_layer_count_change,methane_column_thickness,interday_thickness_change,interday_geometry_changed,continuous_budget_residual,continuous_budget_closure,som_potential_production,som_accepted_production,som_limited_carbon,som_limited_count,som_extraction_increment,som_production_extraction_residual,som_max_pool_excess\n";
 
       ch4_csv_header_written = true;
   }
@@ -393,7 +394,64 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
   daily_budget.initial = totalCH4Carbon();
 
-  // Reconstructed uncapped production using legacy flux convention.
+  // CH4-12a: serial single-column diagnostics, across calls (including stage boundaries).
+  static const Soil_Bgc* previous_owner = nullptr;
+  static double previous_final_stock = 0.0;
+  static double previous_thickness = 0.0;
+  static std::vector<double> previous_geometry;
+  static int previous_layer_count = 0;
+  const bool interday_valid = previous_owner == this;
+  const double missing = std::numeric_limits<double>::quiet_NaN();
+  double column_thickness = 0.0;
+  std::vector<double> geometry;
+  for (const auto& entry : methane_layers) {
+    column_thickness += entry.layer->dz;
+    geometry.push_back(entry.bgc_index);
+    geometry.push_back(entry.layer->z);
+    geometry.push_back(entry.layer->dz);
+  }
+  const double interday_change = interday_valid
+      ? daily_budget.initial - previous_final_stock : missing;
+  const bool geometry_changed = interday_valid && geometry != previous_geometry;
+
+  // CH4-08: reserve substrate within this daily call only. Keep the
+  // original rate evaluated on the snapshot; cap the integrated amount.
+  double remaining_som[4][MAX_SOI_LAY] = {};
+  double initial_som[4][MAX_SOI_LAY] = {};
+  double initial_extraction[4][MAX_SOI_LAY] = {};
+  double som_potential = 0.0, som_accepted = 0.0, som_limited = 0.0;
+  int som_limited_count = 0;
+  auto reserve_som = [&](double rate, double& remaining) {
+    const double requested = rate * dt_hr;
+    if (!std::isfinite(requested) || requested < 0.0) {
+      throw std::runtime_error("CH4-08: invalid methane production rate");
+    }
+    const double accepted = std::min(requested, remaining);
+    remaining -= accepted;
+    som_potential += requested;
+    som_accepted += accepted;
+    som_limited += requested - accepted;
+    if (accepted < requested) ++som_limited_count;
+    return accepted;
+  };
+  for (const auto& entry : methane_layers) {
+    const int il = entry.bgc_index;
+    if (!std::isfinite(tmp_sois.rawc[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+    initial_som[0][il] = remaining_som[0][il] = std::max(0.0, double(tmp_sois.rawc[il]));
+    initial_extraction[0][il] = bd->d_soi2soi.ch4_rawc[il];
+    if (!std::isfinite(tmp_sois.soma[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+    initial_som[1][il] = remaining_som[1][il] = std::max(0.0, double(tmp_sois.soma[il]));
+    initial_extraction[1][il] = bd->d_soi2soi.ch4_soma[il];
+    if (!std::isfinite(tmp_sois.sompr[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+    initial_som[2][il] = remaining_som[2][il] = std::max(0.0, double(tmp_sois.sompr[il]));
+    initial_extraction[2][il] = bd->d_soi2soi.ch4_sompr[il];
+    if (!std::isfinite(tmp_sois.somcr[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+    initial_som[3][il] = remaining_som[3][il] = std::max(0.0, double(tmp_sois.somcr[il]));
+    initial_extraction[3][il] = bd->d_soi2soi.ch4_somcr[il];
+  }
+
+
+  // Accepted production after daily substrate reservation.
   double reported_production = 0.0;
 
   // Solver diagnostics
@@ -690,28 +748,36 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         // Saturated fraction required carbon pool extraction d_soi2soi.ch4
         if (tmp_sois.rawc[il] > 0.0){
           prod_rawc_ch4[il] = saturated_fraction * (krawc_ch4 * tmp_sois.rawc[il] * TResp_sat);
-          bd->d_soi2soi.ch4_rawc[il] += fmin(prod_rawc_ch4[il] * dt_hr, tmp_sois.rawc[il]);
+          const double accepted = reserve_som(prod_rawc_ch4[il], remaining_som[0][il]);
+          bd->d_soi2soi.ch4_rawc[il] += accepted;
+          prod_rawc_ch4[il] = accepted / dt_hr;
         } else {
           prod_rawc_ch4[il] = 0.0;
         }
 
         if (tmp_sois.soma[il] > 0.0){
           prod_soma_ch4[il] = saturated_fraction * (ksoma_ch4 * tmp_sois.soma[il] * TResp_sat);
-          bd->d_soi2soi.ch4_soma[il] += fmin(prod_soma_ch4[il] * dt_hr, tmp_sois.soma[il]);
+          const double accepted = reserve_som(prod_soma_ch4[il], remaining_som[1][il]);
+          bd->d_soi2soi.ch4_soma[il] += accepted;
+          prod_soma_ch4[il] = accepted / dt_hr;
         } else {
           prod_soma_ch4[il] = 0.0;
         }
 
         if (tmp_sois.sompr[il] > 0.0){
           prod_sompr_ch4[il] = saturated_fraction * (ksompr_ch4 * tmp_sois.sompr[il] * TResp_sat);
-          bd->d_soi2soi.ch4_sompr[il] += fmin(prod_sompr_ch4[il] * dt_hr, tmp_sois.sompr[il]);
+          const double accepted = reserve_som(prod_sompr_ch4[il], remaining_som[2][il]);
+          bd->d_soi2soi.ch4_sompr[il] += accepted;
+          prod_sompr_ch4[il] = accepted / dt_hr;
         } else {
           prod_sompr_ch4[il] = 0.0;
         }
 
         if (tmp_sois.somcr[il] > 0.0){
           prod_somcr_ch4[il] = saturated_fraction * (ksomcr_ch4 * tmp_sois.somcr[il] * TResp_sat);
-          bd->d_soi2soi.ch4_somcr[il] += fmin(prod_somcr_ch4[il] * dt_hr, tmp_sois.somcr[il]);
+          const double accepted = reserve_som(prod_somcr_ch4[il], remaining_som[3][il]);
+          bd->d_soi2soi.ch4_somcr[il] += accepted;
+          prod_somcr_ch4[il] = accepted / dt_hr;
         } else {
           prod_somcr_ch4[il] = 0.0;
         }
@@ -917,7 +983,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
 
 
-  // Uses reconstructed gross production, not verified SOM extraction.
+  // Accepted production; actual monthly SOM debit remains to be verified.
   const double reported_residual =
         daily_budget.final
       - daily_budget.initial
@@ -948,6 +1014,28 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   const double bookkeeping_residual = nonfinite_residual_count == 0
       ? applied_residual - daily_solver_residual
       : std::numeric_limits<double>::quiet_NaN();
+
+  // CH4-08: independently measure the actual increment of extraction accumulators.
+  double som_extraction_increment = 0.0;
+  double som_max_pool_excess = 0.0;
+  for (const auto& entry : methane_layers) {
+    const int il = entry.bgc_index;
+    const double extracted_rawc = bd->d_soi2soi.ch4_rawc[il] - initial_extraction[0][il];
+    som_extraction_increment += extracted_rawc;
+    som_max_pool_excess = std::max(som_max_pool_excess, extracted_rawc - initial_som[0][il]);
+    const double extracted_soma = bd->d_soi2soi.ch4_soma[il] - initial_extraction[1][il];
+    som_extraction_increment += extracted_soma;
+    som_max_pool_excess = std::max(som_max_pool_excess, extracted_soma - initial_som[1][il]);
+    const double extracted_sompr = bd->d_soi2soi.ch4_sompr[il] - initial_extraction[2][il];
+    som_extraction_increment += extracted_sompr;
+    som_max_pool_excess = std::max(som_max_pool_excess, extracted_sompr - initial_som[2][il]);
+    const double extracted_somcr = bd->d_soi2soi.ch4_somcr[il] - initial_extraction[3][il];
+    som_extraction_increment += extracted_somcr;
+    som_max_pool_excess = std::max(som_max_pool_excess, extracted_somcr - initial_som[3][il]);
+  }
+  const double continuous_residual = interday_valid
+      ? daily_budget.final - previous_final_stock - reported_production
+        + oxid_gm2day + efflux_gm2day : missing;
 
     ch4_csv << std::setprecision(17)
 
@@ -1020,7 +1108,25 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << max_abs_diffusion_step_residual << ","
       << abs_diffusion_step_residual << ","
       << daily_budget.diffusion << ","
-      << full_applied_residual
+      << full_applied_residual << ","
+      << (interday_valid ? previous_final_stock : missing) << ","
+      << interday_change << ","
+      << std::abs(interday_change) << ","
+      << interday_valid << ","
+      << (interday_valid ? previous_layer_count : -1) << ","
+      << (interday_valid ? numlay - previous_layer_count : 0) << ","
+      << column_thickness << ","
+      << (interday_valid ? column_thickness - previous_thickness : missing) << ","
+      << geometry_changed << ","
+      << continuous_residual << ","
+      << (continuous_residual - interday_change - reported_residual) << ","
+      << som_potential << ","
+      << som_accepted << ","
+      << som_limited << ","
+      << som_limited_count << ","
+      << som_extraction_increment << ","
+      << (daily_budget.production - som_extraction_increment) << ","
+      << som_max_pool_excess
 
       << '\n';
 
@@ -1030,6 +1136,12 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   if (!ch4_csv) {
     throw std::runtime_error("Unable to write CH4 diagnostic CSV");
   }
+
+  previous_owner = this;
+  previous_final_stock = daily_budget.final;
+  previous_layer_count = numlay;
+  previous_thickness = column_thickness;
+  previous_geometry = geometry;
 
   //Store ebullition and veg flux values (mostly for output)
   bd->daily_total_plant_ch4[id] = plant_gm2day;
