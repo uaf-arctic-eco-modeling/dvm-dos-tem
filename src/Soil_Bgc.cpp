@@ -150,8 +150,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // single-pixel CMT6 testing.
 
   static std::ofstream ch4_csv(
-      "/data/workflows/ch4_fixes/CH4-01/ch4_diagnostics.csv",
-      std::ios::out | std::ios::trunc
+    "ch4_diagnostics.csv",
+    std::ios::out | std::ios::trunc
   );
 
   static bool ch4_csv_header_written = false;
@@ -197,7 +197,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "nonfinite_oxid_count,"
           << "nonfinite_residual_count,"
           << "max_oxid_stiffness,"
-          << "stiff_oxidation_count\n";
+          << "stiff_oxidation_count,"
+          << "negative_oxidation_input_count,"
+          << "max_explicit_microbial_fraction,"
+          << "max_implicit_microbial_fraction\n";
 
       ch4_csv_header_written = true;
   }
@@ -213,10 +216,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // C [umol/L] = C[umol/mol] / [L/mol] = [ppb] / 1000 / 24.45
   // C [umol/L] = C[ppb] / 24450
   const double upper_bound = ed->atmospheric_ch4 / 24450;
-  // CH4-01: Each reaction iteration represents one hour.
+  // CH4-01: Adopt hourly reaction rates; each iteration is one hour.
   const double dt_hr = 1.0;
   // Legacy diffusion timestep retained until the diffusion correction.
-  // Its units are inconsistent with hourly diffusivity.
   double dt = 1.0 / HR_IN_DAY;
   // Unit conversion factors
   // Rates are in umol L^-1 hr^-1 unless stated in variable name
@@ -294,7 +296,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // Defining number of layers for solving (including boundaries)
   int numlay = numsoill + 1;
 
-  // Storing pool + reaction term * dt_hr prior to solver for calculating efflux
+  // Storing pool + reaction term * dt prior to solver for calculating efflux
   double prev_pool_R[MAX_SOI_LAY] = {0};
 
   // For storing methane movement data by layer for output
@@ -360,6 +362,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   double max_oxid_fraction = 0.0;
   double max_oxid_stiffness = 0.0;
   int stiff_oxidation_count = 0;
+  int negative_oxidation_input_count = 0;
+  double max_explicit_microbial_fraction = 0.0;
+  double max_implicit_microbial_fraction = 0.0;
 
   double min_ch4_concentration =
       std::numeric_limits<double>::infinity();
@@ -637,19 +642,55 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
         // Fan 2013 Eq 18, Vmax and km are Michaelis-Menten kinetics parameters.
         // Plant is added here to account for 50% rhizospheric oxidation in the same layer
-        // CH4-01: Low-concentration microbial oxidation stiffness.
+        // CH4-01: low-concentration microbial oxidation stiffness.
         const double effective_vmax = (1.0 - saturated_fraction)
             * calpar.oxidVmax_ch4 * TResp_unsat;
         if (calpar.oxidkm_ch4 > 0.0 && std::isfinite(effective_vmax)) {
-          const double oxid_stiffness = dt_hr * effective_vmax
-              / calpar.oxidkm_ch4;
+          const double oxid_stiffness = dt_hr * effective_vmax / calpar.oxidkm_ch4;
           max_oxid_stiffness = std::max(max_oxid_stiffness, oxid_stiffness);
           if (oxid_stiffness > 1.0) {
             ++stiff_oxidation_count;
           }
         }
 
-        oxid = (1 - saturated_fraction) * (calpar.oxidVmax_ch4 * currl->ch4 * TResp_unsat / (calpar.oxidkm_ch4 + currl->ch4)) + plant;
+        // CH4-09A: backward Euler for microbial oxidation only.
+        // Use the concentration after legacy direct ebullition, before
+        // production and the other explicit sinks. Do not modify the pool
+        // here: the reaction RHS below applies the integrated removal once.
+        const double c_old = currl->ch4;
+        const double km = calpar.oxidkm_ch4;
+        double microbial_oxid = 0.0;
+
+        if (!std::isfinite(c_old) || !std::isfinite(effective_vmax) ||
+            !std::isfinite(km) || km <= 0.0 || effective_vmax < 0.0) {
+          ch4_csv.flush();
+          throw std::runtime_error("CH4-09A: invalid oxidation input");
+        }
+
+        if (c_old < 0.0) {
+          // Invalid state from another process: count it, do not repair it
+          // or evaluate Michaelis-Menten outside its physical domain.
+          ++negative_oxidation_input_count;
+        } else if (c_old > 0.0 && effective_vmax > 0.0) {
+          const double b = km + dt_hr * effective_vmax - c_old;
+          const double disc = std::hypot(b, 2.0 * std::sqrt(km) * std::sqrt(c_old));
+          const double c_new = b >= 0.0
+              ? km * (c_old / (0.5 * b + 0.5 * disc))
+              : 0.5 * disc - 0.5 * b;
+
+          // Evaluate the implicit rate at the positive root. This avoids
+          // cancellation in c_old - c_new for very weak oxidation.
+          microbial_oxid = effective_vmax * (c_new / (km + c_new));
+          max_explicit_microbial_fraction = std::max(
+              max_explicit_microbial_fraction,
+              dt_hr * (effective_vmax / (km + c_old)));
+          max_implicit_microbial_fraction = std::max(
+              max_implicit_microbial_fraction,
+              dt_hr * (microbial_oxid / c_old));
+        }
+
+        // Preserve existing rhizospheric oxidation and total-rate cutoff.
+        oxid = microbial_oxid + plant;
 
         if (oxid < 0.000001){
           oxid = 0.0;
@@ -825,7 +866,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
     // In our matrix form this looks similarly to
     // A X = B + f(u,x)
-    // where f(u,x) = dt_hr * (prod - oxid - plant - ebul)
+    // where f(u,x) = dt * (prod - oxid - plant - ebul)
     // to be converted to a pool for comparison with
     // current ch4 pool distribution. A is our
     // tridiagonal matrix which we can remove a factor
@@ -854,15 +895,14 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         if (!std::isfinite(currl->ch4)) {
 
             ++nonfinite_ch4_count;
-            // Fail fast for this isolated numerical experiment.
+            // Fail fast for this controlled CH4-01 experiment.
             std::cerr << "CH4-01: Non-finite methane concentration"
                       << ", simulation day: " << ch4_simulation_day
-                      << ", day index: " << id
                       << ", hourly step: " << j
                       << ", layer: " << il
-                      << ", depth: " << currl->z << std::endl;
+                      << ", depth: " << currl->z << '\n';
             ch4_csv.flush();
-            throw std::runtime_error("CH4-01: Non-finite methane concentration");
+            throw std::runtime_error("Non-finite methane concentration");
 
         } else {
 
@@ -1028,7 +1068,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << nonfinite_oxid_count << ","
       << nonfinite_residual_count << ","
       << max_oxid_stiffness << ","
-      << stiff_oxidation_count
+      << stiff_oxidation_count << ","
+      << negative_oxidation_input_count << ","
+      << max_explicit_microbial_fraction << ","
+      << max_implicit_microbial_fraction
 
       << '\n';
 
