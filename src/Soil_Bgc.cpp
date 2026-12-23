@@ -139,7 +139,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     double production = 0.0;
     double oxidation = 0.0;
     double plant = 0.0;
-    double ebullition = 0.0;
+    double ebullition = 0.0; // atmospheric loss applied directly, not in RHS
     double diffusion = 0.0;
 
     double ebul_direct_removal = 0.0;
@@ -200,7 +200,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "stiff_oxidation_count,"
           << "negative_oxidation_input_count,"
           << "max_explicit_microbial_fraction,"
-          << "max_implicit_microbial_fraction\n";
+          << "max_implicit_microbial_fraction,"
+          << "ebul_mass_residual,"
+          << "max_abs_ebul_step_residual,"
+          << "ebul_limited_count\n";
 
       ch4_csv_header_written = true;
   }
@@ -258,8 +261,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // Individual layer fluxes production, ebullition, oxidation
   // plant-mediation declared in loop to sum pfts, units : umol L^-1 hr^-1
   double prod = 0.0;
-  double ebul = 0.0;
-  double ebul_efflux = 0.0;
   double oxid = 0.0;
   // Individual layer fluxes units : g m^-2 hr^-1
   double prod_gm2hr = 0.0;
@@ -342,7 +343,29 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   Layer *currl;
 
   // Setting layer pointer to track layer containing the water table
-  Layer *wtlayer = ground->fstshlwl;
+  // CH4-07: resolve the water table once, before any bottom-up transfers.
+  // Only layers included in the methane stock may receive methane.
+  Layer *wtlayer = nullptr;
+  Layer *first_ch4_layer = ground->fstshlwl;
+  const double water_table = ed->d_sois.watertab;
+  if (!first_ch4_layer || !std::isfinite(water_table)) {
+    throw std::runtime_error("CH4-07: invalid methane column or water table");
+  }
+  const bool surface_water_table = water_table <= first_ch4_layer->z;
+  if (!surface_water_table) {
+    for (Layer *layer = first_ch4_layer; layer && layer->isSoil;
+         layer = layer->nextl) {
+      // At an exact interface choose the deeper layer.
+      if (water_table >= layer->z && water_table < layer->z + layer->dz) {
+        wtlayer = layer;
+        break;
+      }
+    }
+  }
+  // Preserve the existing moss-temperature gate; fall back to the
+  // first methane layer when moss is absent.
+  const bool surface_unfrozen = ground->fstmossl
+      ? ground->fstmossl->tem > 0.0 : first_ch4_layer->tem > 0.0;
 
   int il; // manual layer index tracker
 
@@ -374,6 +397,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   int nonfinite_ch4_count = 0;
   int nonfinite_oxid_count = 0;
   int nonfinite_residual_count = 0;
+  double max_abs_ebul_step_residual = 0.0;
+  int ebul_limited_count = 0;
 
   for (int j = 1; j <= HR_IN_DAY; j++) { // Time-stepping loop
 
@@ -438,10 +463,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       double saturated_fraction = ((currl->z + currl->dz) - ed->d_sois.watertab) / currl->dz;
       // If layer above water table 0.0, if below 1.0
       saturated_fraction = fmax(0.0, fmin(1.0, saturated_fraction));
-      // Locate water table based on saturated fraction
-      if (0.0 < saturated_fraction && saturated_fraction < 1.0){
-        wtlayer = currl;
-      }
       // Logarithmic interpolations between saturated and unsaturated tortuosity
       double tortuosity_sat = 0.66 * currl->getVolWater() * pow(currl->getVolWater() / (currl->poro), 3.0);
       double tortuosity_unsat = 0.66 * currl->getVolAir() * pow(currl->getVolAir() / currl->poro, 3.0);
@@ -474,119 +495,53 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       upper_diagonal[il] = -alpha;
       main_diagonal[il] = 1 + 2 * alpha;
 
-      // Ebullition:
-      // Calculate ebullition before plant transport or oxidation which depend on
-      // ch4 concentration. If bubble pops within a layer, there is time within
-      // the calculation to oxidize, emit that ch4.
-      // Here ebul is used to store any ebullition flux calculated, this is then
-      // assigned to ebul_efflux if the watertable is at the surface of the soil
-      // column, otherwise, ebul is reassigned to the layer containing the water
-      // table. However, we may assume some preferential ebullition pathways,
-      // so a fraction of ebullition results in efflux.
-      // This assump- tion is supported by the fact that wetland soils are generally very porous,
-      // the relative pore volume being often greater than 90% [Scheffer and Schachtschabel, 1982],
-      // and the finding that the velocity of bubbles ascending in pure water lies in the order of
-      // 1- 10 cm s -1 [e.g. Shafer and Zare, 1991].
+      // CH4-07: conservative ebullition, applied before other reactions.
+      // Reset every layer, including frozen and inactive layers.
+      ebul_gm2hr = 0.0;
+      ebul_efflux_gm2hr = 0.0;
 
-      // Fan 2013 Eq. 15. Bunsen solubility coefficient (m3 CH4 / m3 water)
-      // Yamamoto, S. - Solubility of Methane in Distilled Water and Seawater
+      // Preserve the original solubility and threshold formulation.
       bun_sol = 0.05708 - 0.001545 * currl->tem + 0.00002069 * currl->tem * currl->tem;
-
-      // Hydrostatic pressure P = rho * g * h
-      p_hydro = DENLIQ * G * (currl->z + (currl->dz / 2.0) - ed->d_sois.watertab);
-      // fmax catch so pressure is never lower than atmospheric pressure
+      p_hydro = DENLIQ * G * (currl->z + currl->dz / 2.0 - water_table);
       pressure_ch4 = fmax(Pstd, Pstd + p_hydro);
-
-      // Converting volume to concentration per vol (n [mol / m3]) using ideal gas law pV=nRT
-      ch4_molm3_thresh = pressure_ch4 * bun_sol / (GASR * (currl->tem + 273.15)); 
-      // Converting mol / m3 to umol / L
+      ch4_molm3_thresh = pressure_ch4 * bun_sol / (GASR * (currl->tem + 273.15));
       ch4_umolL_thresh = ch4_molm3_thresh * 1e6 * 1e-3 * currl->poro;
 
-      if (currl->tem>0.0){// if not frozen ebullition can occur from this layer
-        // only return positive ebullition values, negative could occur within the same layer
-        // threshold is scaled as per Wania et al. 2010 on overprediction of threshold for ebullition
-        ebul = fmax(0.0, saturated_fraction * (currl->ch4 - ch4_umolL_thresh * 0.125) * calpar.ch4_ebul_rate);
-      } else {
-        ebul = 0.0;
-      }
+      // For a subsurface water table, only transfer upward to a distinct
+      // receiving layer. No valid receiver or frozen surface: retain CH4.
+      if (currl->tem > 0.0 && surface_unfrozen && currl->ch4 > 0.0 &&
+          (surface_water_table || (wtlayer && wtlayer != currl &&
+                                   wtlayer->z < currl->z))) {
+        const double potential_rate = fmax(0.0, saturated_fraction *
+            (currl->ch4 - ch4_umolL_thresh * 0.125) * calpar.ch4_ebul_rate);
+        const double requested = potential_rate * dt_hr;
+        const double removed_conc = std::min(currl->ch4, requested);
+        if (requested > currl->ch4) ++ebul_limited_count;
 
-      // if watertable is not at surface and in the same layer ignore flux
-      // however if there is surface ponding calculated assume ebullition
-      if (wtlayer != ground->fstsoill && wtlayer == currl){// && ed->d_soi2l.magic_puddle == 0.0){
-        ebul = 0.0;
-      }
-
-      // if watertable at soil surface ch4 is emitted out of the system 
-      // and the soil surface layer is not frozen
-      if (wtlayer == ground->fstsoill && ground->fstmossl->tem > 0.0){
-        ebul_efflux = ebul;
-        ebul = 0.0;
-      } else if (wtlayer != ground->fstsoill && ground->fstmossl->tem > 0.0){
-        // ch4 is transfered out of current layer to layer containing water table
-        // redistribution is necessary so transfered ch4 can be oxidized or emitted
-        // via plant-mediate transport
-        // ebul_efflux = 0.0;
-        // currl->ch4 -= ebul;
-        // wtlayer->ch4 += ebul;
-
-        // OR 50% is emitted via preferential pathways - this number could be tuned to
-        // represent the partitioning between plant, ebullition, and diffusion fluxes
-        // ebul_efflux = 0.5 * ebul;
-        // currl->ch4 -= ebul;
-        // wtlayer->ch4 += ebul - 0.5 * ebul;
-        // i.e. half ebullition is reassigned and half is emitted
-
-        // This could also be calculated based on distance from soil surface:
-        // the below equation cannot result in a fraction greater than 1, and
-        // scales based on distance and porosity. If porosity is 0.9 (i.e. fibric)
-        // frac_ebul will be equal >0.05 at 1m depth. For 0.7 porosity (i.e humic-
-        // mineral) frac_ebul will be equal to <0.02 at 1m depth. This can be
-        // adjusted and may need to be a parameter.
-        double frac_ebul = exp(-(currl->z / currl->poro));
-
-        ebul_efflux = frac_ebul * ebul;
-
-        // DIAGNOSTIC: concentrations before transfer
+        const double fraction = surface_water_table ? 1.0 :
+            std::max(0.0, std::min(1.0, exp(-currl->z / currl->poro)));
         const double source_before = currl->ch4;
-        const double destination_before = wtlayer->ch4;
-
-        // Existing process calculations -- unchanged
-        currl->ch4 -= ebul;
-        wtlayer->ch4 += ebul - ebul_efflux;
-
-        // DIAGNOSTIC: actual changes in carbon mass
-        if (currl != wtlayer) {
-
-            budget.ebul_direct_removal +=
-                (source_before - currl->ch4)
-                * currl->dz
-                * convert_umolL_to_gm3;
-
-            budget.ebul_direct_addition +=
-                (wtlayer->ch4 - destination_before)
-                * wtlayer->dz
-                * convert_umolL_to_gm3;
-
-        } else {
-
-            // Source and destination are the same layer.
-            // Record the net change only.
-
-            const double net_loss =
-                (source_before - currl->ch4)
-                * currl->dz
-                * convert_umolL_to_gm3;
-
-            if (net_loss >= 0.0) {
-                budget.ebul_direct_removal += net_loss;
-            } else {
-                budget.ebul_direct_addition -= net_loss;
-            }
+        currl->ch4 -= removed_conc;
+        const double removed_mass = (source_before - currl->ch4) * convert_umolL_to_gm2;
+        const double emitted_mass = removed_mass * fraction;
+        const double transferred_mass = removed_mass - emitted_mass;
+        double actual_added_mass = 0.0;
+        if (transferred_mass > 0.0) {
+          const double destination_conversion = convert_umolL_to_gm3 * wtlayer->dz;
+          const double destination_before = wtlayer->ch4;
+          wtlayer->ch4 += transferred_mass / destination_conversion;
+          actual_added_mass = (wtlayer->ch4 - destination_before) * destination_conversion;
         }
-      } // else ebul is only redistributing CH4 between unfrozen layers
+        budget.ebul_direct_removal += removed_mass;
+        budget.ebul_direct_addition += actual_added_mass;
+        budget.ebullition += emitted_mass;
+        max_abs_ebul_step_residual = std::max(max_abs_ebul_step_residual,
+            std::abs(removed_mass - actual_added_mass - emitted_mass));
 
-      ebul_gm2hr = ebul * convert_umolL_to_gm2;
-      ebul_efflux_gm2hr = ebul_efflux * convert_umolL_to_gm2;
+        // Internal transfer and atmospheric emission are distinct outputs.
+        ebul_gm2hr = transferred_mass / dt_hr;
+        ebul_efflux_gm2hr = emitted_mass / dt_hr;
+      }
 
       // assiging calibrated rate limiting parameters
       krawc_ch4 = bgcpar.kdrawc_ch4[il];
@@ -654,7 +609,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         }
 
         // CH4-09A: backward Euler for microbial oxidation only.
-        // Use the concentration after legacy direct ebullition, before
+        // Use the concentration after conservative direct ebullition, before
         // production and the other explicit sinks. Do not modify the pool
         // here: the reaction RHS below applies the integrated removal once.
         const double c_old = currl->ch4;
@@ -775,8 +730,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         ch4_oxid_layer[il] += oxid_gm2hr * dt_hr;
 
         // modifying the reaction term to include inward and outward fluxes
-        // only consider ebullition if it removes ch4 from the soil pool
-        reaction_term = prod - oxid - ebul_efflux - plant;
+        // Ebullition has already been applied to the physical pools.
+        reaction_term = prod - oxid - plant; // ebullition already applied directly
 
         // DIAGNOSTIC: reaction amounts supplied to solver
         budget.production +=
@@ -788,8 +743,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         budget.plant +=
             plant * dt_hr * convert_umolL_to_gm2;
 
-        budget.ebullition +=
-            ebul_efflux * dt_hr * convert_umolL_to_gm2;
 
         prev_pool_R[il] = currl->ch4 + reaction_term * dt_hr;
 
@@ -930,8 +883,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       - stock_before_solver
       - budget.production
       + budget.oxidation
-      + budget.plant
-      + budget.ebullition;
+      + budget.plant; // direct ebullition precedes stock_before_solver
 
     if (std::isfinite(solver_residual)) {
 
@@ -1017,8 +969,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       - daily_budget.production
       + daily_budget.oxidation
       + daily_budget.plant
-      + daily_budget.ebullition
-      + ebul_direct_net_loss;
+      + ebul_direct_net_loss; // includes atmospheric ebullition once
 
   // A partial sum of finite hourly residuals cannot validate a full day.
   const double bookkeeping_residual = nonfinite_residual_count == 0
@@ -1071,7 +1022,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << stiff_oxidation_count << ","
       << negative_oxidation_input_count << ","
       << max_explicit_microbial_fraction << ","
-      << max_implicit_microbial_fraction
+      << max_implicit_microbial_fraction << ","
+      << (ebul_direct_net_loss - ebul_efflux_gm2day) << ","
+      << max_abs_ebul_step_residual << ","
+      << ebul_limited_count
 
       << '\n';
 
