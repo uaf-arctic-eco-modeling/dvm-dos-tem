@@ -220,7 +220,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "worst_violation_layer,"
           << "daily_microbial_oxidation,"
           << "daily_rhizospheric_oxidation,"
-          << "physical_layer_count,first_bgc_index,last_bgc_index\n";
+          << "physical_layer_count,first_bgc_index,last_bgc_index,"
+          << "diffusion_residual,max_abs_diffusion_step_residual,"
+          << "abs_diffusion_step_residual,applied_diffusion,"
+          << "full_applied_residual\n";
 
       ch4_csv_header_written = true;
   }
@@ -238,8 +241,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   const double upper_bound = ed->atmospheric_ch4 / 24450;
   // CH4-01: Adopt hourly reaction rates; each iteration is one hour.
   const double dt_hr = 1.0;
-  // Legacy diffusion timestep retained until the diffusion correction.
-  double dt = 1.0 / HR_IN_DAY;
+  // CH4-02/04/05: diffusion uses the same one-hour timestep.
+  if (!std::isfinite(upper_bound) || upper_bound < 0.0) {
+    throw std::runtime_error("CH4 diffusion: invalid atmospheric concentration");
+  }
   // Unit conversion factors
   // Rates are in umol L^-1 hr^-1 unless stated in variable name
   // To convert from umol L^-1 hr^-1 to g C m^-3 hr^-1:
@@ -283,10 +288,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // equal to prod - oxid - ebul - plant, units : umol L^-1 hr^-1
   // representing the reaction term in the reaction-diffusion equation
   double reaction_term = 0.0;
-  // Diffusion-specific efflux from top soil layer to atmosphere
-  // in units umolL^-1hr^-1, umolL^-1day^-1, gm^-2day^-1 respectively
-  double diff_efflux = 0.0;
-  double diff_efflux_daily = 0.0;
+  // Signed integrated atmospheric diffusion, g C m^-2 per day.
   double diff_efflux_gm2day = 0.0;
   // Individual layer fluxes production, ebullition, oxidation
   // plant-mediation declared in loop to sum pfts, units : umol L^-1 hr^-1
@@ -332,6 +334,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   std::vector<double> solver_rhs(numlay, 0.0);
   std::vector<double> solution(numlay, 0.0);
   std::vector<double> diff(numlay, 0.0);
+  // Face conductances (m/hr): face 0 atmosphere, face N closed bottom.
+  std::vector<double> face_g(numlay + 1, 0.0);
 
   // ch4 production responses: kdc_ch4 * Tresp(q10) * SOM pool, Fan Eq. 9
   double prod_rawc_ch4[MAX_SOI_LAY] = {0};
@@ -434,41 +438,13 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   int worst_violation_layer = -1;
   double daily_microbial_oxidation = 0.0;
   double daily_rhizospheric_oxidation = 0.0;
+  double daily_diffusion_residual = 0.0;
+  double max_abs_diffusion_step_residual = 0.0;
+  double abs_diffusion_step_residual = 0.0;
 
   for (int j = 1; j <= HR_IN_DAY; j++) { // Time-stepping loop
 
     CH4Budget budget;
-
-    // PRE-CALCULATE DIFFUSION AND DETERMINE STABLE TIME STEP
-    double dt_stable = dt; // Start with default dt = 1.0/24.0
-    
-    for (int si = numlay - 1; si >= 0; --si) {
-      currl = methane_layers[si].layer;
-      // Calculate diffusion coefficient (same as later in code)
-      double saturated_fraction = ((currl->z + currl->dz) - ed->d_sois.watertab) / currl->dz;
-      saturated_fraction = fmax(0.0, fmin(1.0, saturated_fraction));
-      
-      double tortuosity_sat = 0.66 * currl->getVolWater() * pow(currl->getVolWater() / (currl->poro), 3.0);
-      double tortuosity_unsat = 0.66 * currl->getVolAir() * pow(currl->getVolAir() / currl->poro, 3.0);
-      double tortuosity = pow(tortuosity_sat, saturated_fraction) * pow(tortuosity_unsat, 1 - saturated_fraction);
-      
-      double ch4_diffusion_coefficient = pow(CH4DIFFW, saturated_fraction) * pow(CH4DIFFA, 1 - saturated_fraction);
-      diff[si] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
-      
-      // Check stability
-      double alpha_test = (diff[si] * dt_stable) / (2 * currl->dz * currl->dz);
-      if (alpha_test > 0.5){
-        double dt_layer = 0.5 * 2 * currl->dz * currl->dz / diff[si];
-        dt_stable = fmin(dt_stable, dt_layer);
-      }
-      
-    }
-    
-    // Apply the globally stable time step
-    if (dt_stable < dt) {
-      BOOST_LOG_SEV(glg, warn) << "CH4 alpha unstable, using dt = " << dt_stable << " instead of " << dt;
-      dt = dt_stable;
-    }
 
     // zeroing rate-limiters before loading from parameter files
     double krawc_ch4, ksoma_ch4, ksompr_ch4, ksomcr_ch4 = 0.0;
@@ -505,10 +481,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       // Fan et al. 2013 supplement eq. 11
       diff[si] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
 
-      // CH4-03: diffusion remains disabled. Identity matrix, no ghost rows.
-      lower_diagonal[si] = 0.0;
-      upper_diagonal[si] = 0.0;
-      main_diagonal[si] = 1.0;
+      if (!std::isfinite(diff[si]) || diff[si] < 0.0) {
+        throw std::runtime_error("CH4 diffusion: invalid layer diffusivity");
+      }
 
       // CH4-07: conservative ebullition, applied before other reactions.
       // Reset every layer, including frozen and inactive layers.
@@ -782,10 +757,37 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         solver_rhs[si] = prev_pool_R[si];
     }
 
-    // Preserve legacy reported diffusion (not applied to stocks) for CH4-03.
-    // The first physical layer is now explicitly index zero.
-    double upper_flux = diff[0] * (prev_pool_R[0] - upper_bound)
-                        / methane_layers.front().layer->dz;
+    // CH4-02/04/05: conservative finite-volume backward Euler diffusion.
+    // Preserve the existing effective diffusivity formulation. Atmospheric
+    // concentration is imposed at the top face of the first non-moss layer.
+    // No separate moss/snow/water-film resistance is represented here.
+    face_g[0] = 2.0 * diff[0] / methane_layers[0].layer->dz;
+    for (int si = 1; si < numlay; ++si) {
+      const double dl = diff[si - 1];
+      const double dr = diff[si];
+      face_g[si] = (dl > 0.0 && dr > 0.0)
+          ? 1.0 / (0.5 * methane_layers[si - 1].layer->dz / dl
+                 + 0.5 * methane_layers[si].layer->dz / dr)
+          : 0.0;
+    }
+    face_g[numlay] = 0.0; // impermeable lower boundary
+
+    double stock_before_diffusion = 0.0;
+    for (int si = 0; si < numlay; ++si) {
+      const double dz = methane_layers[si].layer->dz;
+      const double a = dt_hr * face_g[si] / dz;
+      const double c = dt_hr * face_g[si + 1] / dz;
+      if (!std::isfinite(a + c) || !std::isfinite(prev_pool_R[si])) {
+        throw std::runtime_error("CH4 diffusion: invalid matrix or reaction RHS");
+      }
+      // Rebuild every row: TriSolver modifies diagonal and RHS in place.
+      lower_diagonal[si] = si == 0 ? 0.0 : -a;
+      upper_diagonal[si] = si == numlay - 1 ? 0.0 : -c;
+      main_diagonal[si] = 1.0 + a + c;
+      solver_rhs[si] = prev_pool_R[si];
+      if (si == 0) solver_rhs[si] += a * upper_bound;
+      stock_before_diffusion += prev_pool_R[si] * dz * convert_umolL_to_gm3;
+    }
 
     // DIAGNOSTIC: methane stock after direct
     // ebullition modifications but before solver
@@ -832,6 +834,23 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     const double stock_after_solver =
       totalCH4Carbon();
 
+    // Boundary flux evaluated at the same implicit concentration as the
+    // matrix. Positive = emission, negative = atmospheric uptake.
+    // G [m/hr] * C [umol/L] * dt [hr] * 0.012 -> g C/m2.
+    budget.diffusion = face_g[0] * (solution[0] - upper_bound)
+                     * dt_hr * convert_umolL_to_gm3;
+    const double diffusion_residual = stock_after_solver
+        - stock_before_diffusion + budget.diffusion;
+    if (!std::isfinite(diffusion_residual) || !std::isfinite(budget.diffusion)) {
+      throw std::runtime_error("CH4 diffusion: non-finite mass balance");
+    }
+    daily_diffusion_residual += diffusion_residual;
+    abs_diffusion_step_residual += std::abs(diffusion_residual);
+    max_abs_diffusion_step_residual = std::max(
+        max_abs_diffusion_step_residual, std::abs(diffusion_residual));
+    daily_budget.diffusion += budget.diffusion;
+    diff_efflux_gm2day += budget.diffusion;
+
 
     // Includes net diffusion and any numerical/assembly discrepancy.
     const double solver_residual =
@@ -869,7 +888,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     daily_budget.ebul_direct_addition +=
         budget.ebul_direct_addition;
 
-    diff_efflux_daily += upper_flux; // flux cumulated over 1 day, 24 time steps, Y.MI
+
   }
 
   //Storing daily CH4 movement for output
@@ -889,17 +908,14 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     bd->daily_ch4_pool[id][entry.bgc_index] =
         entry.layer->ch4 * convert_umolL_to_gm3 * entry.layer->dz;
   }
-  Layer* topsoil = methane_layers.front().layer;
-
-  // diffusion efflux unit conversion - g m^-2 d^-1
-  diff_efflux_gm2day = diff_efflux_daily * convert_umolL_to_gm3 * topsoil->dz;
+  // Atmospheric diffusion is already integrated in g C m^-2 per day.
 
   //Fan Eq. 21
   efflux_gm2day = plant_gm2day + diff_efflux_gm2day + ebul_efflux_gm2day;
 
   daily_budget.final = totalCH4Carbon();
 
-  daily_budget.diffusion = diff_efflux_gm2day;
+
 
   // Uses reconstructed gross production, not verified SOM extraction.
   const double reported_residual =
@@ -924,6 +940,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       + daily_budget.oxidation
       + daily_budget.plant
       + ebul_direct_net_loss; // includes atmospheric ebullition once
+
+  // Preserve legacy residual definitions for comparisons; add full budget.
+  const double full_applied_residual = applied_residual + daily_budget.diffusion;
 
   // A partial sum of finite hourly residuals cannot validate a full day.
   const double bookkeeping_residual = nonfinite_residual_count == 0
@@ -996,7 +1015,12 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << daily_microbial_oxidation << ","
       << daily_rhizospheric_oxidation << ","
       << numlay << "," << methane_layers.front().bgc_index << ","
-      << methane_layers.back().bgc_index
+      << methane_layers.back().bgc_index << ","
+      << daily_diffusion_residual << ","
+      << max_abs_diffusion_step_residual << ","
+      << abs_diffusion_step_residual << ","
+      << daily_budget.diffusion << ","
+      << full_applied_residual
 
       << '\n';
 
@@ -1019,7 +1043,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   bd->daily_ch4_efflux[id] = bd->d_soi2a.ch4efflux;
   bd->daily_ch4_efflux_ebul[id] = bd->d_soi2a.ch4efflux_ebul;
 
-  diff_efflux_daily = 0.0;
   plant_gm2day = 0.0;
   ebul_gm2day = 0.0;
   ebul_efflux_gm2day = 0.0;
