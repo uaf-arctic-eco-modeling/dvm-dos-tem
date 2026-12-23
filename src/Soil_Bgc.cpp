@@ -33,6 +33,7 @@
 #include <fstream>
 #include <iomanip>
 #include <stdexcept>
+#include <vector>
 
 extern src::severity_logger< severity_level > glg;
 
@@ -218,7 +219,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "worst_violation_hour,"
           << "worst_violation_layer,"
           << "daily_microbial_oxidation,"
-          << "daily_rhizospheric_oxidation\n";
+          << "daily_rhizospheric_oxidation,"
+          << "physical_layer_count,first_bgc_index,last_bgc_index\n";
 
       ch4_csv_header_written = true;
   }
@@ -246,21 +248,34 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // multiplying by the layer thickness dz gives m^-2
   double convert_umolL_to_gm3 = 0.012;
 
-  // Helper function for tracking C conservation.
+  // CH4-03: physical methane layers, ordered from top to bottom.
+  // Solver indices are dense (0..N-1); BGC indices retain soil numbering.
+  struct MethaneLayer { Layer* layer; int bgc_index; };
+  std::vector<MethaneLayer> methane_layers;
+  const int soil_count = cd->m_soil.numsl;
+  if (soil_count <= 0 || soil_count > MAX_SOI_LAY) {
+    throw std::runtime_error("CH4-03: invalid soil layer count");
+  }
+  int previous_bgc = -1;
+  for (Layer* layer = ground->fstshlwl; layer && layer->isSoil;
+       layer = layer->nextl) {
+    const int bgc = layer->solind - 1;
+    if (layer->isMoss || bgc < 0 || bgc >= soil_count ||
+        bgc <= previous_bgc || !std::isfinite(layer->dz) || layer->dz <= 0.0) {
+      throw std::runtime_error("CH4-03: invalid methane layer mapping or thickness");
+    }
+    methane_layers.push_back({layer, bgc});
+    previous_bgc = bgc;
+  }
+  if (methane_layers.empty() || methane_layers.back().layer != ground->lstsoill) {
+    throw std::runtime_error("CH4-03: incomplete methane column");
+  }
+  const int numlay = static_cast<int>(methane_layers.size());
   auto totalCH4Carbon = [&]() {
     double total = 0.0;
-
-    Layer* layer = ground->fstshlwl;
-
-    while (layer && layer->isSoil) {
-
-        total += layer->ch4
-               * layer->dz
-               * convert_umolL_to_gm3;
-
-        layer = layer->nextl;
+    for (const auto& entry : methane_layers) {
+      total += entry.layer->ch4 * entry.layer->dz * convert_umolL_to_gm3;
     }
-
     return total;
   };
 
@@ -307,30 +322,16 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
   updateKdyrly4all();
 
-  // Defining number of soil layers
-  int numsoill = cd->m_soil.numsl;
-  // Defining number of layers for solving (including boundaries)
-  int numlay = numsoill + 1;
-
-  // Storing pool + reaction term * dt prior to solver for calculating efflux
-  double prev_pool_R[MAX_SOI_LAY] = {0};
-
-  // For storing methane movement data by layer for output
+  // CH4-03: solver storage is indexed only by physical methane layers.
+  std::vector<double> prev_pool_R(numlay, 0.0);
   double ch4_ebul_layer[MAX_SOI_LAY] = {0};
   double ch4_oxid_layer[MAX_SOI_LAY] = {0};
-
-  // Tridiagonal matrix components
-  double main_diagonal[numlay] = {0};
-  double lower_diagonal[numlay] = {0};
-  double upper_diagonal[numlay] = {0};
-  double solver_rhs[numlay] = {0};
-  // Outputting solution to solver
-  double solution[numlay] = {0};
-
-  // alpha constant in crank nicolson discretization, Ddt/2dx^2
-  double alpha = 0.0;
-  // Storing diffusion coefficient
-  double diff[numlay] = {0};
+  std::vector<double> main_diagonal(numlay, 1.0);
+  std::vector<double> lower_diagonal(numlay, 0.0);
+  std::vector<double> upper_diagonal(numlay, 0.0);
+  std::vector<double> solver_rhs(numlay, 0.0);
+  std::vector<double> solution(numlay, 0.0);
+  std::vector<double> diff(numlay, 0.0);
 
   // ch4 production responses: kdc_ch4 * Tresp(q10) * SOM pool, Fan Eq. 9
   double prod_rawc_ch4[MAX_SOI_LAY] = {0};
@@ -368,8 +369,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   }
   const bool surface_water_table = water_table <= first_ch4_layer->z;
   if (!surface_water_table) {
-    for (Layer *layer = first_ch4_layer; layer && layer->isSoil;
-         layer = layer->nextl) {
+    for (const auto& entry : methane_layers) {
+      Layer* layer = entry.layer;
       // At an exact interface choose the deeper layer.
       if (water_table >= layer->z && water_table < layer->z + layer->dz) {
         wtlayer = layer;
@@ -382,7 +383,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   const bool surface_unfrozen = ground->fstmossl
       ? ground->fstmossl->tem > 0.0 : first_ch4_layer->tem > 0.0;
 
-  int il; // manual layer index tracker
+  // BGC indices are obtained from the explicit mapping in each loop.
 
   CH4Budget daily_budget;
 
@@ -441,10 +442,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     // PRE-CALCULATE DIFFUSION AND DETERMINE STABLE TIME STEP
     double dt_stable = dt; // Start with default dt = 1.0/24.0
     
-    currl = ground->lstsoill;
-    il = numsoill - 1;
-    
-    while (!currl->isMoss){
+    for (int si = numlay - 1; si >= 0; --si) {
+      currl = methane_layers[si].layer;
       // Calculate diffusion coefficient (same as later in code)
       double saturated_fraction = ((currl->z + currl->dz) - ed->d_sois.watertab) / currl->dz;
       saturated_fraction = fmax(0.0, fmin(1.0, saturated_fraction));
@@ -454,17 +453,15 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       double tortuosity = pow(tortuosity_sat, saturated_fraction) * pow(tortuosity_unsat, 1 - saturated_fraction);
       
       double ch4_diffusion_coefficient = pow(CH4DIFFW, saturated_fraction) * pow(CH4DIFFA, 1 - saturated_fraction);
-      diff[il] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
+      diff[si] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
       
       // Check stability
-      double alpha_test = (diff[il] * dt_stable) / (2 * currl->dz * currl->dz);
+      double alpha_test = (diff[si] * dt_stable) / (2 * currl->dz * currl->dz);
       if (alpha_test > 0.5){
-        double dt_layer = 0.5 * 2 * currl->dz * currl->dz / diff[il];
+        double dt_layer = 0.5 * 2 * currl->dz * currl->dz / diff[si];
         dt_stable = fmin(dt_stable, dt_layer);
       }
       
-      currl = currl->prevl;
-      il--;
     }
     
     // Apply the globally stable time step
@@ -476,10 +473,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     // zeroing rate-limiters before loading from parameter files
     double krawc_ch4, ksoma_ch4, ksompr_ch4, ksomcr_ch4 = 0.0;
 
-    currl = ground->lstsoill; // reset currl to bottom of the soil stack
-    il = numsoill - 1;        // reset manual layer index tracker. From 1 to allow future moss layer inclusion
-
-    while (!currl->isMoss){
+    for (int si = numlay - 1; si >= 0; --si) {
+      currl = methane_layers[si].layer;
+      const int il = methane_layers[si].bgc_index;
 
       // Unit conversion factors
       // Rates are in umol L^-1 hr^-1 unless stated in variable name
@@ -507,27 +503,12 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
       // ch4_diffusion_coefficient in the atmosphere (physical constant) scaled by temperature
       // Fan et al. 2013 supplement eq. 11
-      diff[il] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
+      diff[si] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
 
-      // alpha = (diff[il] * dt) / (2 * currl->dz * currl->dz);
-      // Testing alpha stability (a < 0.5) and implementing
-      // a time correction factor if needed
-      // if (alpha > 0.5){
-      //   BOOST_LOG_SEV(glg, warn) << " CH4 alpha unstable, implementing correction factor ";
-      //   dt = 0.5 * 2 * currl->dz * currl->dz / diff[il];
-      //   alpha = (diff[il] * dt) / (2 * currl->dz * currl->dz);
-      // }
-
-      // conditioning for very low values in solver
-      // which can cause instabilities
-      // if (alpha<1e-12){
-      //   alpha = 1e-12;
-      // }
-
-      // Populating internal nodes of tridiagonal matrix
-      lower_diagonal[il] = -alpha;
-      upper_diagonal[il] = -alpha;
-      main_diagonal[il] = 1 + 2 * alpha;
+      // CH4-03: diffusion remains disabled. Identity matrix, no ghost rows.
+      lower_diagonal[si] = 0.0;
+      upper_diagonal[si] = 0.0;
+      main_diagonal[si] = 1.0;
 
       // CH4-07: conservative ebullition, applied before other reactions.
       // Reset every layer, including frozen and inactive layers.
@@ -797,105 +778,29 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
 
         // Use the implicit root directly to avoid cancellation near zero.
-        prev_pool_R[il] = c_new + prod * dt_hr;
+        prev_pool_R[si] = c_new + prod * dt_hr;
+        solver_rhs[si] = prev_pool_R[si];
+    }
 
-        if (currl->prevl->isMoss){
-          // impose atmospheric concentration for upper boundary
-          solver_rhs[il] = alpha * upper_bound + prev_pool_R[il] - 2 * alpha * currl->ch4 + alpha * currl->nextl->ch4;
-        } else if (currl->nextl->isRock){
-        // impose closed boundary condition (i.e. zero flux) at lower boundary
-        solver_rhs[il] = alpha * currl->prevl->ch4 + prev_pool_R[il] - 2 * alpha * currl->ch4 + alpha * currl->ch4;
-      } else {
-        // otherwise use standard discretization
-        solver_rhs[il] = alpha * currl->prevl->ch4 + prev_pool_R[il] - 2 * alpha * currl->ch4 + alpha * currl->nextl->ch4;
-      }
-
-      currl = currl->prevl;
-      il--; // Incrementing manual layer index tracker
-      }
-    
-    // Populating external nodes
-    // Open upper boundary condition
-    main_diagonal[0] = 1.0;
-    upper_diagonal[0] = 0.0;  // No coupling with the next layer
-    lower_diagonal[0] = 0.0;  // Set to zero but not used in solver
-    solver_rhs[0] = upper_bound;        // Fixed concentration at the upper boundary
-
-    // Lower boundary condition (no flux)
-    main_diagonal[numlay - 1] = 1.0;
-    upper_diagonal[numlay - 1] = 0.0;
-    lower_diagonal[numlay - 1] = -1.0;//0.0;
-    solver_rhs[numlay - 1] = 0.0;//ground->lstsoill->ch4; // Match last soil layer
-
-    // Track flux out of the upper boundary considering the properties of the first
-    // non-moss soil layer
-    double upper_flux = diff[1] * (prev_pool_R[1] - upper_bound) / ground->fstshlwl->dz;
-
-    // Solve tridiagonal system
-
-    // TriSolver(matrix_size, *A, *D, *C, *B, *X)
-
-    // Matrix equation: A X = B, X = A^-1 B
-
-    // |  d1  c1  0   0  .  0  |   | x1 |   | b1 |
-    // |  a2  d2  c2  0  .  0  |   | x2 |   | b2 |
-    // |  0  a3  d3  c3  0  0  |   | x3 |   | b3 |
-    // |  .  .              .  | x | .. | = | .. |
-    // |  .  .              .  |   | .. |   | .. |
-    // |  .  .             cn  |   | .. |   | .. |
-    // |  0  0  0  0   an  dn  |   | xn |   | bn |
-
-    // B (or V) is known state, X (or V replaced) is solution,
-    // A, D, C are used to construct tridiagonal matrix
-    // A and C are equal subdiagonals
-    // D is the main diagonal
-
-    // generally for crank nicolson discretization:
-    //  r = dt / (dx)^2
-    //  a = -r/2, c = -r/2
-    //  d = (1 + r)
-    //  b = (r/2) (x^n_i+1) + (1-r)(x^n_i) + (r/2)(x^n_i-1)
-    //  assuming dCh4/dt = d^2Ch4/dx^2
-    //  see: https://www.quantstart.com/articles/Crank-Nicholson-Implicit-Scheme/
-
-    // In our case this is not simply linear diffusion as
-    // we have production, oxidation, plant-transport, and
-    // ebullition transport processes. This is called the
-    // Reaction-Diffusion equation, and is considered  by our
-    // partial_delta_ch4 term which adds/subtracts
-    // from our layer concentrations, and a varying diffusion
-    // coefficient, and these must be considered
-    // when we find our solution.
-
-    // Assuming the reaction-diffusion equation is
-    // dCh4/dt = d^2Ch4/dx^2 + f(u, x)
-
-    // In our matrix form this looks similarly to
-    // A X = B + f(u,x)
-    // where f(u,x) = dt * (prod - oxid - plant - ebul)
-    // to be converted to a pool for comparison with
-    // current ch4 pool distribution. A is our
-    // tridiagonal matrix which we can remove a factor
-    // r / sigma from
-    // Dg dt/dx**2 A X = B + f(u,x)
-    // A X = (B + f(u,x)) * dx**2 / Dg * dt
-    // where diagonals of matrix A become factors of
-    // the inverse of r or sigma.
+    // Preserve legacy reported diffusion (not applied to stocks) for CH4-03.
+    // The first physical layer is now explicitly index zero.
+    double upper_flux = diff[0] * (prev_pool_R[0] - upper_bound)
+                        / methane_layers.front().layer->dz;
 
     // DIAGNOSTIC: methane stock after direct
     // ebullition modifications but before solver
     const double stock_before_solver =
       totalCH4Carbon();
 
-    TriSolver(numlay, lower_diagonal, main_diagonal, upper_diagonal, solver_rhs, solution);
+    TriSolver(numlay, lower_diagonal.data(), main_diagonal.data(),
+              upper_diagonal.data(), solver_rhs.data(), solution.data());
 
-    currl = ground->fstshlwl;
-    il = 1;
-
-    while (currl && currl->isSoil) {
+    for (int si = 0; si < numlay; ++si) {
+        currl = methane_layers[si].layer;
+        const int il = methane_layers[si].bgc_index;
 
         // Existing pool update -- unchanged
-        currl->ch4 = solution[il];
+        currl->ch4 = solution[si];
 
         // DIAGNOSTIC: concentration stability
         if (!std::isfinite(currl->ch4)) {
@@ -922,8 +827,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
             }
         }
 
-        currl = currl->nextl;
-        il++;
     }
 
     const double stock_after_solver =
@@ -978,17 +881,15 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // Store ebullition and veg flux values (mostly for output)
   bd->d_soid.ch4ebulsum = ebul_gm2day;
     
-  // If the moss layer is considered for CH4 in the future, the following will need
-  //  to be modified to start at the moss layer and il should be set to 0.
-  currl = ground->fstshlwl; // reset currl to top of the soil stack
-  il = 1; //reset manual layer index tracker.
-  while(currl && currl->isSoil){
-    bd->daily_ch4_pool[id][il] = currl->ch4 * convert_umolL_to_gm3 * currl-> dz;
-    il++;
-    currl = currl->nextl;
+  // Store physical pools at their BGC indices; excluded moss slots are zero.
+  for (int il = 0; il < soil_count; ++il) {
+    bd->daily_ch4_pool[id][il] = 0.0;
   }
-
-  Layer* topsoil = ground->fstshlwl;
+  for (const auto& entry : methane_layers) {
+    bd->daily_ch4_pool[id][entry.bgc_index] =
+        entry.layer->ch4 * convert_umolL_to_gm3 * entry.layer->dz;
+  }
+  Layer* topsoil = methane_layers.front().layer;
 
   // diffusion efflux unit conversion - g m^-2 d^-1
   diff_efflux_gm2day = diff_efflux_daily * convert_umolL_to_gm3 * topsoil->dz;
@@ -1093,7 +994,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << worst_violation_hour << ","
       << worst_violation_layer << ","
       << daily_microbial_oxidation << ","
-      << daily_rhizospheric_oxidation
+      << daily_rhizospheric_oxidation << ","
+      << numlay << "," << methane_layers.front().bgc_index << ","
+      << methane_layers.back().bgc_index
 
       << '\n';
 
