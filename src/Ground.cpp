@@ -50,6 +50,30 @@ void ch4_resize(Layer* l, double new_dz) {
   l->ch4 = new_dz > 0.0 ? mass_proxy / new_dz : 0.0;
   l->dz = new_dz;
 }
+// CH4-12b-03: methane concentration is per bulk soil volume.
+// Transfer a fraction of donor mass without changing either geometry.
+void ch4_transfer_fraction(Layer* donor, Layer* receiver, double fraction) {
+  if (!donor || !receiver || donor == receiver ||
+      !donor->isSoil || donor->isMoss || !receiver->isSoil || receiver->isMoss ||
+      !std::isfinite(donor->dz) || donor->dz <= 0.0 ||
+      !std::isfinite(receiver->dz) || receiver->dz <= 0.0 ||
+      !std::isfinite(donor->ch4) || donor->ch4 < 0.0 ||
+      !std::isfinite(receiver->ch4) || receiver->ch4 < 0.0 ||
+      !std::isfinite(fraction) || fraction < 0.0 || fraction > 1.0) {
+    throw std::runtime_error("CH4-12b-03: invalid methane transfer");
+  }
+  const double moved = donor->ch4 * donor->dz * fraction;
+  receiver->ch4 += moved / receiver->dz;
+  donor->ch4 *= (1.0 - fraction);
+}
+Layer* ch4_removal_receiver(Layer* donor) {
+  // Prefer underlying mineral soil; skip humic layers being removed.
+  for (Layer* l = donor->nextl; l; l = l->nextl)
+    if (l->isSoil && !l->isMoss && !l->isHumic && l->dz > 0.0) return l;
+  for (Layer* l = donor->prevl; l; l = l->prevl)
+    if (l->isSoil && !l->isMoss && !l->isHumic && l->dz > 0.0) return l;
+  return nullptr;
+}
 CH4Snapshot ch4_pair(const Layer* a, const Layer* b = nullptr) {
   CH4Snapshot s; s.add(a); s.add(b); return s;
 }
@@ -1265,6 +1289,7 @@ void  Ground::redivideMossLayers(const int &mosstype) {
     moss.thick = 0.01;
     BOOST_LOG_SEV(glg, debug)<<"Creating new moss layer, type: "<<moss.type<<", thickness: "<<moss.thick;
     MossLayer* ml = new MossLayer(moss.thick, moss.type, chtlu);
+    ml->ch4 = 0.0;
     moss.num = 1;
     ml->tem = fstsoill->tem;
     ml->z = 0.0;
@@ -1394,6 +1419,7 @@ COMBINEBEGIN:
     //if(organic.shlwc > 0.0){
     double abvgfallC = bd->m_v2soi.ltrfalcall - bd->m_v2soi.ltrfalc[I_root];
     if(abvgfallC > 0.0){
+      if (!nextsl) throw std::runtime_error("CH4-12b-03: no shallow donor layer");
     //if(cfall_ls_tot > 0.0){
     //if(bd->m_v2soi.ltrfalcall > 0.0){
       organic.shlwchanged =true;
@@ -1403,6 +1429,8 @@ COMBINEBEGIN:
       OrganicLayer* plnew = new OrganicLayer(organic.shlwdz[0], 1, chtlu);
       //plnew->dz= MINSLWTHICK;
       plnew->dz= thick;
+      plnew->ch4 = 0.0;
+      const auto creation_before = ch4_pair(nextsl);
       //double frac = MINSLWTHICK/nextsl->dz;
       double frac = thick/nextsl->dz;
       // assign properties for the new-created 'shlw' layer
@@ -1434,10 +1462,16 @@ COMBINEBEGIN:
 
       if (nextsl->isHumic) {//additional changes needed for if the
                             //  following layer is 'humic'
-        nextsl->dz *=(1.-frac);
+        // The new fibric layer replaces part of the humic donor volume.
+        // Move methane with that volume, then conserve remaining donor mass.
+        if (!std::isfinite(frac) || frac < 0.0 || frac >= 1.0)
+          throw std::runtime_error("CH4-12b-03: invalid shallow donor fraction");
+        ch4_transfer_fraction(nextsl, plnew, frac);
+        ch4_resize(nextsl, nextsl->dz * (1.0 - frac));
       }
 
       nextsl->derivePhysicalProperty();
+      ch4_log("createShallowLayer", creation_before, ch4_pair(nextsl, plnew));
       updateSoilHorizons();
     }
   }
@@ -1491,6 +1525,16 @@ void Ground::redivideDeepLayers() {
 
       while (currl!=NULL && currl->isHumic) {
         Layer * next = currl->nextl;
+        const auto removal_before = ch4_pair(currl);
+        Layer* receiver = ch4_removal_receiver(currl);
+        if (currl->ch4 != 0.0 && currl->dz > 0.0) {
+          if (!receiver) throw std::runtime_error("CH4-12b-03: no receiver for removed humic methane");
+          const auto pair_before = ch4_pair(currl, receiver);
+          ch4_transfer_fraction(currl, receiver, 1.0);
+          ch4_log("removeDeepLayerTransfer", pair_before, ch4_pair(receiver));
+        } else {
+          ch4_log("removeDeepLayerTransfer", removal_before, CH4Snapshot{});
+        }
         removeLayer(currl); //Note: here acutally the double-linked
                             //        structure has changed
         currl = next;
@@ -1538,6 +1582,11 @@ void Ground::redivideDeepLayers() {
       organic.DeepThickScheme(MINDEPTHICK);
       OrganicLayer* plnew = new OrganicLayer(organic.deepdz[0], 2, chtlu);
       double frac = plnew->dz/lfibl->dz;
+      plnew->ch4 = 0.0;
+      const auto creation_before = ch4_pair(lfibl);
+      // Existing code transfers water and SOM but leaves donor dz unchanged.
+      // Use its water-transfer fraction for methane, conserving total mass.
+      ch4_transfer_fraction(lfibl, plnew, frac);
       // assign properties for the new-created 'deep' layer
       plnew->ice = lfibl->ice*frac;
       plnew->liq = lfibl->liq*frac;
@@ -1561,6 +1610,7 @@ void Ground::redivideDeepLayers() {
       lfibl->orgn  = 0.;
       lfibl->avln  = 0.;
       lfibl->derivePhysicalProperty();
+      ch4_log("createDeepLayer", creation_before, ch4_pair(lfibl, plnew));
       updateSoilHorizons();
     }
   }
@@ -1791,6 +1841,7 @@ void Ground::combineTwoSoilLayersL2U(SoilLayer* lsl, SoilLayer* usl) {
 double Ground::adjustSoilAfterburn() {
   BOOST_LOG_SEV(glg, debug) << "Beginning of adjustSoilAfterburn(..)" << this->layer_report_string();
 
+  const auto fire_before = ch4_column(toplayer);
   double bdepthadj = 0.; // this is used to check if thickness change here
                          // would be modifying burn thickness in 'WildFire.cpp'
 
@@ -1823,6 +1874,9 @@ double Ground::adjustSoilAfterburn() {
         //need to adjust 'freezing/thawing front depth' due to top
         //  layer removal below
         adjustFrontsAfterThickchange(0, -currl->dz);
+        // Physical export, NOT a diagnosed atmospheric methane emission.
+        if (!currl->isMoss)
+          ch4_log("firePhysicalRemoval", ch4_pair(currl), CH4Snapshot{});
         removeLayer(currl);
         currl = toplayer; //then the new toplayer is currl->nextl
                           //  (otherwise, bug here)
@@ -1894,6 +1948,7 @@ double Ground::adjustSoilAfterburn() {
   //  to layer adjustion above. Then, re-do layer division or combination is
   //  necessary for better thermal/hydrological simulation
   redivideSoilLayers();
+  ch4_log("adjustSoilAfterburn", fire_before, ch4_column(toplayer));
   // for checking the adjusted burned thickness
   return bdepthadj;
 };
