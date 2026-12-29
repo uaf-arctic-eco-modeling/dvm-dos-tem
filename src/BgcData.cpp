@@ -55,7 +55,11 @@ void BgcData::clear() {
 };
 
 void BgcData::land_endOfMonth() {
-  m_l2a.nep = m_a2v.nppall - m_soi2a.rhsom - m_soi2a.rhwdeb;
+  // CO2-based net ecosystem productivity, including methane oxidation.
+  m_l2a.nep = m_a2v.nppall
+            - m_soi2a.rhsom
+            - m_soi2a.rhwdeb
+            - m_soi2a.ch4_oxid_sum;
   y_l2a.nep += m_l2a.nep;
 };
 

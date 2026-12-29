@@ -512,11 +512,16 @@ void Runner::output_caljson_monthly(int year, int month, std::string stage, boos
 
     gpp_all_veg += cohort.bd[pft].m_a2v.gppall;
   }
-  // RE, aka Respiration_ecosystem or Ecosystem Respiration or ER
-  data["RE"] = cohort.bdall->m_soi2a.rhsom + rh_veg;
+  // Ecosystem CO2 respiration, including methane oxidation.
+  const double reco = cohort.bdall->m_soi2a.rhsom
+                    + cohort.bdall->m_soi2a.rhwdeb
+                    + cohort.bdall->m_soi2a.ch4_oxid_sum
+                    + rh_veg;
 
-  // NEE, aka Net Ecosystem Exchange
-  data["NEE"] = gpp_all_veg - (cohort.bdall->m_soi2a.rhsom + rh_veg);
+  data["RE"] = reco;
+
+  // Preserve existing uptake-positive NEE convention.
+  data["NEE"] = gpp_all_veg - reco;
 
   data["YearsSinceDisturb"] = cohort.cd.yrsdist;
   data["Burnthick"] = cohort.year_fd[month].fire_soid.burnthick;
@@ -755,11 +760,16 @@ void Runner::output_caljson_yearly(int year, std::string stage, boost::filesyste
 
     gpp_all_veg += cohort.bd[pft].y_a2v.gppall;
   }
-  // RE, aka Respiration_ecosystem or Ecosystem Respiration or ER
-  data["RE"] = cohort.bdall->y_soi2a.rhsom + rh_veg;
+  // Ecosystem CO2 respiration, including methane oxidation.
+  const double reco = cohort.bdall->y_soi2a.rhsom
+                    + cohort.bdall->y_soi2a.rhwdeb
+                    + cohort.bdall->y_soi2a.ch4_oxid_sum
+                    + rh_veg;
 
-  // NEE, aka Net Ecosystem Exchange
-  data["NEE"] = gpp_all_veg - (cohort.bdall->y_soi2a.rhsom + rh_veg);
+  data["RE"] = reco;
+
+  // Preserve existing uptake-positive NEE convention.
+  data["NEE"] = gpp_all_veg - reco;
 
   //Placeholders for summing fire variables for the entire year
   double burnthick = 0.0, veg2airc = 0.0, veg2airn = 0.0, veg2soiabvvegc=0.0, veg2soiabvvegn = 0.0, veg2soiblwvegc = 0.0, veg2soiblwvegn = 0.0, veg2deadc = 0.0, veg2deadn = 0.0, soi2airc = 0.0, soi2airn = 0.0, air2soin = 0.0;
@@ -5148,15 +5158,16 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
     #pragma omp critical(outputRECO)
     {
 
-      //RHSOM, RHDWD, RM, RG
-      //Needs CH4OXID added when methane is merged
+      // RECO includes SOM and woody debris decomposition,
+      // autotrophic respiration, and CO2-C from methane oxidation.
 
       //monthly
       if(curr_spec.monthly){
         double m_reco = cohort.bdall->m_soi2a.rhsom
                       + cohort.bdall->m_soi2a.rhwdeb
                       + cohort.bdall->m_v2a.rmall
-                      + cohort.bdall->m_v2a.rgall;
+                      + cohort.bdall->m_v2a.rgall
+                      + cohort.bdall->m_soi2a.ch4_oxid_sum;
 
         outhold.reco_for_output.push_back(m_reco);
 
@@ -5171,7 +5182,8 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         double y_reco = cohort.bdall->y_soi2a.rhsom
                       + cohort.bdall->y_soi2a.rhwdeb
                       + cohort.bdall->y_v2a.rmall
-                      + cohort.bdall->y_v2a.rgall;
+                      + cohort.bdall->y_v2a.rgall
+                      + cohort.bdall->y_soi2a.ch4_oxid_sum;
 
         outhold.reco_for_output.push_back(y_reco);
 
