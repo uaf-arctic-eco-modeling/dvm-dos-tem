@@ -27,18 +27,18 @@ extern src::severity_logger< severity_level > glg;
 
 // CH4-12b: serial, single-column restructuring diagnostics.
 namespace {
-struct CH4Snapshot {
-  double mass = 0.0;
-  double thickness = 0.0;
-  int count = 0;
-  void add(const Layer* l) {
-    if (l && l->isSoil && !l->isMoss) {
-      mass += 0.012 * l->ch4 * l->dz;
-      thickness += l->dz;
-      ++count;
-    }
-  }
-};
+// struct CH4Snapshot {
+  // double mass = 0.0;
+  // double thickness = 0.0;
+  // int count = 0;
+  // void add(const Layer* l) {
+    // if (l && l->isSoil && !l->isMoss) {
+      // mass += 0.012 * l->ch4 * l->dz;
+      // thickness += l->dz;
+      // ++count;
+    // }
+  // }
+// };
 
 // CH4-12b-02: retain methane mass during numerical thickness adjustment.
 void ch4_resize(Layer* l, double new_dz) {
@@ -74,27 +74,27 @@ Layer* ch4_removal_receiver(Layer* donor) {
     if (l->isSoil && !l->isMoss && !l->isHumic && l->dz > 0.0) return l;
   return nullptr;
 }
-CH4Snapshot ch4_pair(const Layer* a, const Layer* b = nullptr) {
-  CH4Snapshot s; s.add(a); s.add(b); return s;
-}
-CH4Snapshot ch4_column(const Layer* l) {
-  CH4Snapshot s;
-  for (; l; l = l->nextl) s.add(l);
-  return s;
-}
-void ch4_log(const char* op, const CH4Snapshot& before,
-             const CH4Snapshot& after) {
-  static std::ofstream out("ch4_restructuring_diagnostics.csv", std::ios::trunc);
-  static unsigned long event = 0;
-  if (!out) throw std::runtime_error("Cannot write ch4_restructuring_diagnostics.csv");
-  if (event == 0) {
-    out << "event_id,operation,layers_before,layers_after,thickness_before,thickness_after,ch4_mass_before,ch4_mass_after,ch4_mass_residual\n";
-    out << std::setprecision(17);
-  }
-  out << ++event << ',' << op << ',' << before.count << ',' << after.count
-      << ',' << before.thickness << ',' << after.thickness << ','
-      << before.mass << ',' << after.mass << ',' << after.mass-before.mass << '\n';
-}
+// CH4Snapshot ch4_pair(const Layer* a, const Layer* b = nullptr) {
+  // CH4Snapshot s; s.add(a); s.add(b); return s;
+// }
+// CH4Snapshot ch4_column(const Layer* l) {
+  // CH4Snapshot s;
+  // for (; l; l = l->nextl) s.add(l);
+  // return s;
+// }
+// void ch4_log(const char* op, const CH4Snapshot& before,
+             // const CH4Snapshot& after) {
+  // static std::ofstream out("ch4_restructuring_diagnostics.csv", std::ios::trunc);
+  // static unsigned long event = 0;
+  // if (!out) throw std::runtime_error("Cannot write ch4_restructuring_diagnostics.csv");
+  // if (event == 0) {
+    // out << "event_id,operation,layers_before,layers_after,thickness_before,thickness_after,ch4_mass_before,ch4_mass_after,ch4_mass_residual\n";
+    // out << std::setprecision(17);
+  // }
+  // out << ++event << ',' << op << ',' << before.count << ',' << after.count
+      // << ',' << before.thickness << ',' << after.thickness << ','
+      // << before.mass << ',' << after.mass << ',' << after.mass-before.mass << '\n';
+// }
 }
 
 
@@ -1263,15 +1263,15 @@ void Ground::retrieveSnowDimension(snwstate_dim * snowdim) {
 // to originate from neighbouring layer, otherwise mathematic error will occur
 // except for create new moss/fibrous organic layer from none.
 void  Ground::redivideSoilLayers() {
-  const auto ch4_before = ch4_column(toplayer);
+  // const auto ch4_before = ch4_column(toplayer);
 
   redivideMossLayers(moss.type);
-  ch4_log("redivideMossLayers", ch4_before, ch4_column(toplayer));
+  // ch4_log("redivideMossLayers", ch4_before, ch4_column(toplayer));
   redivideShlwLayers();
   redivideDeepLayers();
   checkWaterValidity();
 
-  ch4_log("redivideSoilLayers", ch4_before, ch4_column(toplayer));
+  // ch4_log("redivideSoilLayers", ch4_before, ch4_column(toplayer));
 };
 
 /** ??? */
@@ -1333,7 +1333,7 @@ void  Ground::redivideMossLayers(const int &mosstype) {
 };
 
 void Ground::redivideShlwLayers() {
-  const auto ch4_before = ch4_column(toplayer);
+  // const auto ch4_before = ch4_column(toplayer);
 
   organic.shlwchanged = false;
 
@@ -1374,9 +1374,9 @@ COMBINEBEGIN:
       lstshlwl=NULL;
     } else if (organic.shlwnum ==1) { //only change the 'dz' dependent
                                       //  properties of layer
-      const auto resize_before = ch4_pair(fstshlwl);
+      // const auto resize_before = ch4_pair(fstshlwl);
       ch4_resize(fstshlwl, organic.shlwdz[0]);
-      ch4_log("resizeShallowSingle", resize_before, ch4_pair(fstshlwl));
+      // ch4_log("resizeShallowSingle", resize_before, ch4_pair(fstshlwl));
       SoilLayer* shlwsl = dynamic_cast<SoilLayer*>(fstshlwl);
       shlwsl->derivePhysicalProperty();
     } else {
@@ -1430,7 +1430,7 @@ COMBINEBEGIN:
       //plnew->dz= MINSLWTHICK;
       plnew->dz= thick;
       plnew->ch4 = 0.0;
-      const auto creation_before = ch4_pair(nextsl);
+      // const auto creation_before = ch4_pair(nextsl);
       //double frac = MINSLWTHICK/nextsl->dz;
       double frac = thick/nextsl->dz;
       // assign properties for the new-created 'shlw' layer
@@ -1471,18 +1471,18 @@ COMBINEBEGIN:
       }
 
       nextsl->derivePhysicalProperty();
-      ch4_log("createShallowLayer", creation_before, ch4_pair(nextsl, plnew));
+      // ch4_log("createShallowLayer", creation_before, ch4_pair(nextsl, plnew));
       updateSoilHorizons();
     }
   }
 
   resortGroundLayers();
 
-  ch4_log("redivideShlwLayers", ch4_before, ch4_column(toplayer));
+  // ch4_log("redivideShlwLayers", ch4_before, ch4_column(toplayer));
 }
 
 void Ground::redivideDeepLayers() {
-  const auto ch4_before = ch4_column(toplayer);
+  // const auto ch4_before = ch4_column(toplayer);
 
   ////////// IF there exists 'deep' layer(s) ////////////////
   if(fstdeepl != NULL) {
@@ -1525,15 +1525,15 @@ void Ground::redivideDeepLayers() {
 
       while (currl!=NULL && currl->isHumic) {
         Layer * next = currl->nextl;
-        const auto removal_before = ch4_pair(currl);
+        // const auto removal_before = ch4_pair(currl);
         Layer* receiver = ch4_removal_receiver(currl);
         if (currl->ch4 != 0.0 && currl->dz > 0.0) {
           if (!receiver) throw std::runtime_error("CH4-12b-03: no receiver for removed humic methane");
-          const auto pair_before = ch4_pair(currl, receiver);
+          // const auto pair_before = ch4_pair(currl, receiver);
           ch4_transfer_fraction(currl, receiver, 1.0);
-          ch4_log("removeDeepLayerTransfer", pair_before, ch4_pair(receiver));
+          // ch4_log("removeDeepLayerTransfer", pair_before, ch4_pair(receiver));
         } else {
-          ch4_log("removeDeepLayerTransfer", removal_before, CH4Snapshot{});
+          // ch4_log("removeDeepLayerTransfer", removal_before, CH4Snapshot{});
         }
         removeLayer(currl); //Note: here acutally the double-linked
                             //        structure has changed
@@ -1544,9 +1544,9 @@ void Ground::redivideDeepLayers() {
       lstdeepl = NULL;
     } else if(organic.deepnum ==1) {
       //only change the properties of layer
-      const auto resize_before = ch4_pair(fstdeepl);
+      // const auto resize_before = ch4_pair(fstdeepl);
       ch4_resize(fstdeepl, organic.deepdz[0]);
-      ch4_log("resizeDeepSingle", resize_before, ch4_pair(fstdeepl));
+      // ch4_log("resizeDeepSingle", resize_before, ch4_pair(fstdeepl));
       SoilLayer* deepsl = dynamic_cast<SoilLayer*>(fstdeepl);
       deepsl->derivePhysicalProperty();
     } else {
@@ -1583,7 +1583,7 @@ void Ground::redivideDeepLayers() {
       OrganicLayer* plnew = new OrganicLayer(organic.deepdz[0], 2, chtlu);
       double frac = plnew->dz/lfibl->dz;
       plnew->ch4 = 0.0;
-      const auto creation_before = ch4_pair(lfibl);
+      // const auto creation_before = ch4_pair(lfibl);
       // Existing code transfers water and SOM but leaves donor dz unchanged.
       // Use its water-transfer fraction for methane, conserving total mass.
       ch4_transfer_fraction(lfibl, plnew, frac);
@@ -1610,14 +1610,14 @@ void Ground::redivideDeepLayers() {
       lfibl->orgn  = 0.;
       lfibl->avln  = 0.;
       lfibl->derivePhysicalProperty();
-      ch4_log("createDeepLayer", creation_before, ch4_pair(lfibl, plnew));
+      // ch4_log("createDeepLayer", creation_before, ch4_pair(lfibl, plnew));
       updateSoilHorizons();
     }
   }
 
   resortGroundLayers();
 
-  ch4_log("redivideDeepLayers", ch4_before, ch4_column(toplayer));
+  // ch4_log("redivideDeepLayers", ch4_before, ch4_column(toplayer));
 };
 
 // Note: here properties updated when do re-structuring double-linked layer
@@ -1628,7 +1628,7 @@ void Ground::redivideDeepLayers() {
 // 'lsldz' - the new 'lsl' thickness
 void Ground::splitOneSoilLayer(SoilLayer*usl, SoilLayer* lsl,
                                const double & updeptop, const double &lsldz) {
-  const auto ch4_before = ch4_pair(usl);
+  // const auto ch4_before = ch4_pair(usl);
 
   const double original_ch4 = usl->ch4;
   double lslfrac = lsldz/usl->dz;
@@ -1767,7 +1767,7 @@ void Ground::splitOneSoilLayer(SoilLayer*usl, SoilLayer* lsl,
   usl->orgn -= lsl->orgn;
   usl->avln -= lsl->avln;
 
-  ch4_log("splitOneSoilLayer", ch4_before, ch4_pair(usl, lsl));
+  // ch4_log("splitOneSoilLayer", ch4_before, ch4_pair(usl, lsl));
 };
 
 // Note: here properties updated when do combining two double-linked layers
@@ -1775,7 +1775,7 @@ void Ground::splitOneSoilLayer(SoilLayer*usl, SoilLayer* lsl,
 // after calling this, 'usl' must be removed
 
 void Ground::combineTwoSoilLayersU2L(SoilLayer* usl, SoilLayer* lsl) {
-  const auto ch4_before = ch4_pair(usl, lsl);
+  // const auto ch4_before = ch4_pair(usl, lsl);
 
   const double ch4_mass_proxy = usl->ch4 * usl->dz + lsl->ch4 * lsl->dz;
   // update water content
@@ -1802,11 +1802,11 @@ void Ground::combineTwoSoilLayersU2L(SoilLayer* usl, SoilLayer* lsl) {
   checkFrontsValidity();
   lsl->derivePhysicalProperty();
 
-  ch4_log("combineTwoSoilLayersU2L", ch4_before, ch4_pair(lsl));
+  // ch4_log("combineTwoSoilLayersU2L", ch4_before, ch4_pair(lsl));
 };
 
 void Ground::combineTwoSoilLayersL2U(SoilLayer* lsl, SoilLayer* usl) {
-  const auto ch4_before = ch4_pair(usl, lsl);
+  // const auto ch4_before = ch4_pair(usl, lsl);
 
   const double ch4_mass_proxy = usl->ch4 * usl->dz + lsl->ch4 * lsl->dz;
   // update water content
@@ -1831,7 +1831,7 @@ void Ground::combineTwoSoilLayersL2U(SoilLayer* lsl, SoilLayer* usl) {
   getLayerFrozenstatusByFronts(usl);
   usl->derivePhysicalProperty();
 
-  ch4_log("combineTwoSoilLayersL2U", ch4_before, ch4_pair(usl));
+  // ch4_log("combineTwoSoilLayersL2U", ch4_before, ch4_pair(usl));
 };
 
 // The following module will re-constructure double-linked layer matrix based
@@ -1841,7 +1841,7 @@ void Ground::combineTwoSoilLayersL2U(SoilLayer* lsl, SoilLayer* usl) {
 double Ground::adjustSoilAfterburn() {
   BOOST_LOG_SEV(glg, debug) << "Beginning of adjustSoilAfterburn(..)" << this->layer_report_string();
 
-  const auto fire_before = ch4_column(toplayer);
+  // const auto fire_before = ch4_column(toplayer);
   double bdepthadj = 0.; // this is used to check if thickness change here
                          // would be modifying burn thickness in 'WildFire.cpp'
 
@@ -1875,8 +1875,8 @@ double Ground::adjustSoilAfterburn() {
         //  layer removal below
         adjustFrontsAfterThickchange(0, -currl->dz);
         // Physical export, NOT a diagnosed atmospheric methane emission.
-        if (!currl->isMoss)
-          ch4_log("firePhysicalRemoval", ch4_pair(currl), CH4Snapshot{});
+        // if (!currl->isMoss)
+          // ch4_log("firePhysicalRemoval", ch4_pair(currl), CH4Snapshot{});
         removeLayer(currl);
         currl = toplayer; //then the new toplayer is currl->nextl
                           //  (otherwise, bug here)
@@ -1948,7 +1948,7 @@ double Ground::adjustSoilAfterburn() {
   //  to layer adjustion above. Then, re-do layer division or combination is
   //  necessary for better thermal/hydrological simulation
   redivideSoilLayers();
-  ch4_log("adjustSoilAfterburn", fire_before, ch4_column(toplayer));
+  // ch4_log("adjustSoilAfterburn", fire_before, ch4_column(toplayer));
   // for checking the adjusted burned thickness
   return bdepthadj;
 };
@@ -2178,7 +2178,7 @@ void Ground::updateWholeFrozenStatus() {
 // update OSL thickness for all organic horizons if C content known
 
 void Ground::updateOslThickness5Carbon(Layer* fstsoil) {
-  const auto ch4_before = ch4_column(toplayer);
+  // const auto ch4_before = ch4_column(toplayer);
 
   if(fstsoil->isMineral || fstsoil->isRock) {
     return;
@@ -2232,7 +2232,7 @@ void Ground::updateOslThickness5Carbon(Layer* fstsoil) {
   //
   checkFrontsValidity();
 
-  ch4_log("updateOslThickness5Carbon", ch4_before, ch4_column(toplayer));
+  // ch4_log("updateOslThickness5Carbon", ch4_before, ch4_column(toplayer));
 }
 
 
@@ -2285,7 +2285,7 @@ double Ground::carbonFromThickness(const double thickness, const double coefA, c
 // this is not necessarirtly a linear relationship, hence the coefdeepa, coefdeepc, see shua yi 2009 paper...
 void Ground::getOslThickness5Carbon(SoilLayer* sl, const double &plctop,
                                     const double &plcbot) {
-  const auto ch4_before = ch4_pair(sl);
+  // const auto ch4_before = ch4_pair(sl);
 
   //NOTE: the OSL C - thickness relationship is for the whole same-type
   //        OSL horizon
@@ -2330,7 +2330,7 @@ void Ground::getOslThickness5Carbon(SoilLayer* sl, const double &plctop,
   sl->ice *=fmax(0., f);
   // above soil temperature and frozen status not modified
 
-  ch4_log("getOslThickness5Carbon", ch4_before, ch4_pair(sl));
+  // ch4_log("getOslThickness5Carbon", ch4_before, ch4_pair(sl));
 };
 
 //conversion from OSL thickness to C content
