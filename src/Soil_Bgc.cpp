@@ -200,8 +200,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "max_oxid_stiffness,"
           << "stiff_oxidation_count,"
           << "negative_oxidation_input_count,"
-          << "max_explicit_microbial_fraction,"
-          << "max_implicit_microbial_fraction,"
           << "ebul_mass_residual,"
           << "max_abs_ebul_step_residual,"
           << "ebul_limited_count,"
@@ -224,7 +222,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
           << "diffusion_residual,max_abs_diffusion_step_residual,"
           << "abs_diffusion_step_residual,applied_diffusion,"
           << "full_applied_residual,"
-          << "previous_final_stock,interday_stock_change,abs_interday_stock_change,interday_stock_change_valid,previous_physical_layer_count,physical_layer_count_change,methane_column_thickness,interday_thickness_change,interday_geometry_changed,continuous_budget_residual,continuous_budget_closure,som_potential_production,som_accepted_production,som_limited_carbon,som_limited_count,som_extraction_increment,som_production_extraction_residual,som_max_pool_excess\n";
+          << "previous_final_stock,interday_stock_change,interday_stock_change_valid,physical_layer_count_change,methane_column_thickness,interday_thickness_change,interday_geometry_changed,continuous_budget_residual,continuous_budget_closure,som_potential_production,som_accepted_production,som_limited_carbon,som_limited_count,som_extraction_increment,som_production_extraction_residual,som_max_pool_excess\n";
 
       ch4_csv_header_written = true;
   }
@@ -464,8 +462,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   double max_oxid_stiffness = 0.0;
   int stiff_oxidation_count = 0;
   int negative_oxidation_input_count = 0;
-  double max_explicit_microbial_fraction = 0.0;
-  double max_implicit_microbial_fraction = 0.0;
 
   double min_ch4_concentration =
       std::numeric_limits<double>::infinity();
@@ -678,10 +674,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
                 : 0.5 * disc - 0.5 * b;
           }
           microbial_oxid = effective_vmax * (c_new / (km + c_new));
-          max_explicit_microbial_fraction = std::max(max_explicit_microbial_fraction,
-              dt_hr * (effective_vmax / (km + c_old)));
-          max_implicit_microbial_fraction = std::max(max_implicit_microbial_fraction,
-              dt_hr * (microbial_oxid / c_old));
         }
         // Evaluate all pathways at the same implicit concentration.
         // CH4-11: integrate each PFT atmospheric flux over the daily timestep.
@@ -1090,8 +1082,6 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << max_oxid_stiffness << ","
       << stiff_oxidation_count << ","
       << negative_oxidation_input_count << ","
-      << max_explicit_microbial_fraction << ","
-      << max_implicit_microbial_fraction << ","
       << (ebul_direct_net_loss - ebul_efflux_gm2day) << ","
       << max_abs_ebul_step_residual << ","
       << ebul_limited_count << ","
@@ -1119,9 +1109,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       << full_applied_residual << ","
       << (interday_valid ? previous_final_stock : missing) << ","
       << interday_change << ","
-      << std::abs(interday_change) << ","
       << interday_valid << ","
-      << (interday_valid ? previous_layer_count : -1) << ","
       << (interday_valid ? numlay - previous_layer_count : 0) << ","
       << column_thickness << ","
       << (interday_valid ? column_thickness - previous_thickness : missing) << ","
