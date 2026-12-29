@@ -618,8 +618,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       // Accounting for subzero microbial activity but reduced q10
       // Added prior to current development and shows improved seasonality
       if (currl->tem >= -2.0 && currl->tem < 0.00001){
-        TResp_unsat = 0.25 * getQ10(calpar.oxidq10_ch4, calpar.oxidTref_ch4);
-        TResp_sat = 0.25 * getQ10(calpar.prodq10_ch4, calpar.prodTref_ch4);
+        TResp_unsat = 0.25 * getQ10(calpar.oxidq10_ch4, -calpar.oxidTref_ch4);
+        TResp_sat = 0.25 * getQ10(calpar.prodq10_ch4, -calpar.prodTref_ch4);
       } else if(currl->tem < -2.0){
         TResp_unsat = 0.0;
         TResp_sat = 0.0;
