@@ -500,6 +500,14 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   double max_abs_diffusion_step_residual = 0.0;
   double abs_diffusion_step_residual = 0.0;
 
+  // CH4-11: reset the daily layer/PFT atmospheric transport accumulator.
+  // Clear inactive slots too, including moss and layers removed by restructuring.
+  for (int il = 0; il < MAX_SOI_LAY; ++il) {
+    for (int ip = 0; ip < NUM_PFT; ++ip) {
+      bd->d_soi2a.ch4_transport[il][ip] = 0.0;
+    }
+  }
+
   for (int j = 1; j <= HR_IN_DAY; j++) { // Time-stepping loop
 
     CH4Budget budget;
@@ -676,11 +684,11 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
               dt_hr * (microbial_oxid / c_old));
         }
         // Evaluate all pathways at the same implicit concentration.
-        // Keep legacy per-PFT overwrite semantics until CH4-11.
+        // CH4-11: integrate each PFT atmospheric flux over the daily timestep.
         for (int ip = 0; ip < NUM_PFT; ++ip) {
           const double atmospheric_rate = c_old > 0.0 ? 0.5 * pft_k[ip] * c_new : 0.0;
           plant += atmospheric_rate;
-          bd->d_soi2a.ch4_transport[il][ip] = atmospheric_rate * convert_umolL_to_gm2;
+          bd->d_soi2a.ch4_transport[il][ip] += atmospheric_rate * convert_umolL_to_gm2 * dt_hr;
         }
         plant_gm2hr = plant * convert_umolL_to_gm2;
         // No small-rate cutoff: retain the coupled solution and 50:50 split.
