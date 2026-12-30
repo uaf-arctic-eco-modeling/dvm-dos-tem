@@ -418,6 +418,26 @@ void BgcData::soil_endOfMonth(const int currmind) {
     y_soi2soi.nimmob[il] += m_soi2soi.nimmob[il];
   }
 
+  // CH4-13f: accumulate methane fluxes once per month, not per pool update.
+  y_soi2a.ch4_oxid_sum += m_soi2a.ch4_oxid_sum;
+  y_soi2a.ch4efflux += m_soi2a.ch4efflux;
+  y_soi2a.ch4efflux_ebul += m_soi2a.ch4efflux_ebul;
+  y_soi2a.ch4effdiff += m_soi2a.ch4effdiff;
+
+  for (int il =0; il<MAX_SOI_LAY; il++) {
+    y_soi2soi.ch4_diff[il] += m_soi2soi.ch4_diff[il];
+    y_soi2soi.ch4_ebul[il] += m_soi2soi.ch4_ebul[il];
+    y_soi2a.ch4_oxid[il] += m_soi2a.ch4_oxid[il];
+    y_soi2soi.ch4_rawc[il] += m_soi2soi.ch4_rawc[il];
+    y_soi2soi.ch4_soma[il] += m_soi2soi.ch4_soma[il];
+    y_soi2soi.ch4_sompr[il] += m_soi2soi.ch4_sompr[il];
+    y_soi2soi.ch4_somcr[il] += m_soi2soi.ch4_somcr[il];
+
+    for(int ip=0; ip<NUM_PFT; ip++){
+      y_soi2a.ch4_transport[il][ip] += m_soi2a.ch4_transport[il][ip];
+    }
+  }
+
   y_soi2soi.netnminsum+= m_soi2soi.netnminsum;
   y_soi2soi.nimmobsum += m_soi2soi.nimmobsum;
   // connection to open-N cycle
@@ -558,10 +578,6 @@ void BgcData::soil_updatePools(const int currmind) {
   y_soi2a.rhsomcrsum += m_soi2a.rhsomcrsum;
   y_soi2a.rhsom += m_soi2a.rhsom;
 
-  y_soi2a.ch4_oxid_sum += m_soi2a.ch4_oxid_sum;
-  y_soi2a.ch4efflux += m_soi2a.ch4efflux;
-  y_soi2a.ch4efflux_ebul += m_soi2a.ch4efflux_ebul;
-  y_soi2a.ch4effdiff += m_soi2a.ch4effdiff;
 
   for (int il =0; il<MAX_SOI_LAY; il++) {
     y_soi2a.rhrawc[il] += m_soi2a.rhrawc[il];
@@ -570,17 +586,6 @@ void BgcData::soil_updatePools(const int currmind) {
     y_soi2a.rhsomcr[il]+= m_soi2a.rhsomcr[il];
     y_soi2soi.netnmin[il]+= m_soi2soi.netnmin[il];
     y_soi2soi.nimmob[il] += m_soi2soi.nimmob[il];
-    y_soi2soi.ch4_diff[il] += m_soi2soi.ch4_diff[il];
-    y_soi2soi.ch4_ebul[il] += m_soi2soi.ch4_ebul[il];
-    y_soi2a.ch4_oxid[il] += m_soi2a.ch4_oxid[il];
-    y_soi2soi.ch4_rawc[il] += m_soi2soi.ch4_rawc[il];
-    y_soi2soi.ch4_soma[il] += m_soi2soi.ch4_soma[il];
-    y_soi2soi.ch4_sompr[il] += m_soi2soi.ch4_sompr[il];
-    y_soi2soi.ch4_somcr[il] += m_soi2soi.ch4_somcr[il];
-
-    for(int ip=0; ip<NUM_PFT; ip++){
-      y_soi2a.ch4_transport[il][ip] += m_soi2a.ch4_transport[il][ip];
-    }
   }
 
   y_soi2soi.netnminsum+= m_soi2soi.netnminsum;
