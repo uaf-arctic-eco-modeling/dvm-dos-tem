@@ -1709,7 +1709,7 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         }
 
         if(end_of_year){
-          output_nc_4dim(&curr_spec, file_stage_suffix, &outhold.ch4effdiff_for_output[0], 1, day_timestep, DINY);
+          output_nc_3dim(&curr_spec, file_stage_suffix, &outhold.ch4effdiff_for_output[0], 1, day_timestep, DINY);
           outhold.ch4effdiff_for_output.clear();
         }
       }
@@ -1759,7 +1759,7 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         }
 
         if(end_of_year){
-          output_nc_4dim(&curr_spec, file_stage_suffix, &outhold.ch4effebul_for_output[0], 1, day_timestep, DINY);
+          output_nc_3dim(&curr_spec, file_stage_suffix, &outhold.ch4effebul_for_output[0], 1, day_timestep, DINY);
           outhold.ch4effebul_for_output.clear();
         }
       }
@@ -1805,7 +1805,7 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         }
 
         if(end_of_year){
-          output_nc_4dim(&curr_spec, file_stage_suffix, &outhold.ch4efflux_for_output[0], 1, day_timestep, DINY);
+          output_nc_3dim(&curr_spec, file_stage_suffix, &outhold.ch4efflux_for_output[0], 1, day_timestep, DINY);
           outhold.ch4efflux_for_output.clear();
         }
       }
@@ -1934,18 +1934,16 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
 
       std::array<double, MAX_SOI_LAY> ch4_output{};
       double ch4_sum = 0.0;
-      // moss ch4 pool is used as a boundary node
-      // hence is forced to atmospheric concentration
-      // moss is ignored here so it is not included
-      // in the pool
-      int il = 0 + this->cohort.ground.moss.num;
-      Layer* currL = this->cohort.ground.fstshlwl;
-
-      while(currL != NULL){
-        ch4_output[il] = currL->ch4;
-        ch4_sum += currL->ch4;
-        il++;
-        currL = currL->nextl;
+      // CH4-13: end-of-period physical methane carbon stock (g C/m2).
+      // Match CH4Flux's non-moss soil selection and BGC indexing.
+      for (Layer* currL = cohort.ground.fstshlwl;
+           currL && currL->isSoil; currL = currL->nextl) {
+        const int il = currL->solind - 1;
+        if (!currL->isMoss && il >= 0 && il < MAX_SOI_LAY) {
+          const double mass = currL->ch4 * 0.012 * currL->dz;
+          ch4_output[il] = mass;
+          ch4_sum += mass;
+        }
       }
 
       //By layer
@@ -2138,7 +2136,7 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
           outhold.ch4prod_sum_for_output.push_back(ch4prod);
 
           if(output_this_timestep){
-            output_nc_4dim(&curr_spec, file_stage_suffix, &outhold.ch4prod_sum_for_output[0], 1, year_start_idx, years_to_output);
+            output_nc_3dim(&curr_spec, file_stage_suffix, &outhold.ch4prod_sum_for_output[0], 1, year_start_idx, years_to_output);
             outhold.ch4prod_sum_for_output.clear();
           }
         }
@@ -2221,6 +2219,7 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         if(curr_spec.daily){
 
           for(int id=0; id<DINM[month]; id++){
+            ch4trans_arr.fill(0.0);
             for(int il=0; il<MAX_SOI_LAY; il++){
               for(int ip=0; ip<NUM_PFT; ip++){
                 ch4trans_arr[il] += cohort.bdall->daily_ch4_transport[id][il][ip];
@@ -2274,6 +2273,7 @@ void Runner::output_netCDF(std::map<std::string, OutputSpec> &netcdf_outputs, in
         if(curr_spec.daily){
 
           for(int id=0; id<DINM[month]; id++){
+            ch4trans_arr.fill(0.0);
             for(int il=0; il<MAX_SOI_LAY; il++){
               for(int ip=0; ip<NUM_PFT; ip++){
                 ch4trans_arr[ip] += cohort.bdall->daily_ch4_transport[id][il][ip];
