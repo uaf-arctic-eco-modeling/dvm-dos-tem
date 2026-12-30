@@ -352,8 +352,12 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   double prod_somcr_ch4[MAX_SOI_LAY] = {0};
 
   // Temperature response (q10) for unsaturated and saturated layers
-  double TResp_unsat = 0.0;
-  double TResp_sat = 0;
+  // CH4-15-04a: cache temperature responses for this daily call only.
+  // Populate on the first hourly pass; soil temperature is unchanged
+  // by the methane reaction and diffusion updates.
+  double cached_TResp_unsat[MAX_SOI_LAY] = {};
+  double cached_TResp_sat[MAX_SOI_LAY] = {};
+  double cached_diff_TResp[MAX_SOI_LAY] = {};
 
   // Function of LAI to describe relative plant size for ch4 transport
   double fLAI[NUM_PFT];
@@ -584,7 +588,10 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
       // ch4_diffusion_coefficient in the atmosphere (physical constant) scaled by temperature
       // Fan et al. 2013 supplement eq. 11
-      diff[si] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
+      if (j == 1) {
+        cached_diff_TResp[si] = pow((currl->tem + 273.15) / 293.15, 1.75);
+      }
+      diff[si] = ch4_diffusion_coefficient * tortuosity * cached_diff_TResp[si];
 
       if (!std::isfinite(diff[si]) || diff[si] < 0.0) {
         throw std::runtime_error("CH4 diffusion: invalid layer diffusivity");
@@ -674,16 +681,20 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       //Oxidation:
       // Accounting for subzero microbial activity but reduced q10
       // Added prior to current development and shows improved seasonality
-      if (currl->tem >= -2.0 && currl->tem < 0.00001){
-        TResp_unsat = 0.25 * getQ10(calpar.oxidq10_ch4, -calpar.oxidTref_ch4);
-        TResp_sat = 0.25 * getQ10(calpar.prodq10_ch4, -calpar.prodTref_ch4);
-      } else if(currl->tem < -2.0){
-        TResp_unsat = 0.0;
-        TResp_sat = 0.0;
-      } else{
-        TResp_unsat = getQ10(calpar.oxidq10_ch4, currl->tem - calpar.oxidTref_ch4);
-        TResp_sat = getQ10(calpar.prodq10_ch4, currl->tem - calpar.prodTref_ch4);
+      if (j == 1) {
+        if (currl->tem >= -2.0 && currl->tem < 0.00001){
+          cached_TResp_unsat[si] = 0.25 * getQ10(calpar.oxidq10_ch4, -calpar.oxidTref_ch4);
+          cached_TResp_sat[si] = 0.25 * getQ10(calpar.prodq10_ch4, -calpar.prodTref_ch4);
+        } else if(currl->tem < -2.0){
+          cached_TResp_unsat[si] = 0.0;
+          cached_TResp_sat[si] = 0.0;
+        } else{
+          cached_TResp_unsat[si] = getQ10(calpar.oxidq10_ch4, currl->tem - calpar.oxidTref_ch4);
+          cached_TResp_sat[si] = getQ10(calpar.prodq10_ch4, currl->tem - calpar.prodTref_ch4);
+        }
       }
+      const double TResp_unsat = cached_TResp_unsat[si];
+      const double TResp_sat = cached_TResp_sat[si];
 
         // Fan 2013 Eq 18, Vmax and km are Michaelis-Menten kinetics parameters.
         // Plant is added here to account for 50% rhizospheric oxidation in the same layer
