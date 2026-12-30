@@ -35,7 +35,7 @@
 #include <stdexcept>
 #include <vector>
 
-// CH4-15-02: compile-time switch for development diagnostics.
+// CH4-15-02: compile-time switch for development diagnostics. 0 = diagnostics off
 #ifndef CH4_DIAGNOSTICS
 #define CH4_DIAGNOSTICS 0
 #endif
@@ -1037,7 +1037,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     abs_diffusion_step_residual += std::abs(diffusion_residual);
     max_abs_diffusion_step_residual = std::max(
         max_abs_diffusion_step_residual, std::abs(diffusion_residual));
-    daily_boundary_diffusion += boundary_diffusion;
+    daily_budget.diffusion += boundary_diffusion;
 #endif
     diff_efflux_gm2day += boundary_diffusion;
 
