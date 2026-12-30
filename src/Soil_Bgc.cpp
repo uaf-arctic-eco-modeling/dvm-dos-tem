@@ -330,7 +330,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   double p_hydro = 0.0;
   double pressure_ch4 = 0.0;
 
-  updateKdyrly4all();
+  // CH4-15-04d: coefficients already updated in prepareIntegration().
 
   // CH4-03: solver storage is indexed only by physical methane layers.
   std::vector<double> prev_pool_R(numlay, 0.0);
