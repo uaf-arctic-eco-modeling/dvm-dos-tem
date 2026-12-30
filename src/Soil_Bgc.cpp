@@ -359,6 +359,13 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   double cached_TResp_sat[MAX_SOI_LAY] = {};
   // CH4-15-04b: daily saturation and complete diffusion coefficients.
   double cached_saturated_fraction[MAX_SOI_LAY] = {};
+  // CH4-15-04c: daily reaction coefficients, indexed by solver layer.
+  double cached_pft_k[MAX_SOI_LAY][NUM_PFT] = {};
+  double cached_plant_k[MAX_SOI_LAY] = {};
+  double cached_ebul_threshold[MAX_SOI_LAY] = {};
+  double cached_ebul_fraction[MAX_SOI_LAY] = {};
+  bool cached_ebul_fraction_valid[MAX_SOI_LAY] = {};
+  double cached_effective_vmax[MAX_SOI_LAY] = {};
 
   // Function of LAI to describe relative plant size for ch4 transport
   double fLAI[NUM_PFT];
@@ -606,11 +613,15 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       ebul_efflux_gm2hr = 0.0;
 
       // Preserve the original solubility and threshold formulation.
-      bun_sol = 0.05708 - 0.001545 * currl->tem + 0.00002069 * currl->tem * currl->tem;
-      p_hydro = DENLIQ * G * (currl->z + currl->dz / 2.0 - water_table);
-      pressure_ch4 = fmax(Pstd, Pstd + p_hydro);
-      ch4_molm3_thresh = pressure_ch4 * bun_sol / (GASR * (currl->tem + 273.15));
-      ch4_umolL_thresh = ch4_molm3_thresh * 1e6 * 1e-3 * currl->poro;
+      if (j == 1) {
+        bun_sol = 0.05708 - 0.001545 * currl->tem + 0.00002069 * currl->tem * currl->tem;
+        p_hydro = DENLIQ * G * (currl->z + currl->dz / 2.0 - water_table);
+        pressure_ch4 = fmax(Pstd, Pstd + p_hydro);
+        ch4_molm3_thresh = pressure_ch4 * bun_sol / (GASR * (currl->tem + 273.15));
+        ch4_umolL_thresh = ch4_molm3_thresh * 1e6 * 1e-3 * currl->poro;
+        cached_ebul_threshold[si] = ch4_umolL_thresh;
+      }
+      ch4_umolL_thresh = cached_ebul_threshold[si];
 
       // For a subsurface water table, only transfer upward to a distinct
       // receiving layer. No valid receiver or frozen surface: retain CH4.
@@ -625,8 +636,13 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         if (requested > currl->ch4) ++ebul_limited_count;
 #endif
 
-        const double fraction = surface_water_table ? 1.0 :
-            std::max(0.0, std::min(1.0, exp(-currl->z / currl->poro)));
+        // Evaluate lazily: a layer may first become eligible after hour one.
+        if (!cached_ebul_fraction_valid[si]) {
+          cached_ebul_fraction[si] = surface_water_table ? 1.0 :
+              std::max(0.0, std::min(1.0, exp(-currl->z / currl->poro)));
+          cached_ebul_fraction_valid[si] = true;
+        }
+        const double fraction = cached_ebul_fraction[si];
         const double source_before = currl->ch4;
         currl->ch4 -= removed_conc;
         const double removed_mass = (source_before - currl->ch4) * convert_umolL_to_gm2;
@@ -666,20 +682,22 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
       // CH4-09b: plant removal coefficients (h^-1), including both
       // atmospheric transport and rhizospheric oxidation.
-      double pft_k[NUM_PFT] = {0};
-      double plant_k = 0.0;
       double plant = 0.0;
-      for (int ip = 0; ip < NUM_PFT; ++ip) {
-        if (currl->tem > 0.0) {
-          const double k = calpar.ch4_transport_rate * cd->m_soil.frootfrac[il][ip]
-              * chtlu->transport_capacity[ip] * fLAI[ip] * ed->m_soid.rtdpthawpct;
-          if (!std::isfinite(k)) {
-            throw std::runtime_error("CH4-09b: non-finite plant coefficient");
+      if (j == 1) {
+        for (int ip = 0; ip < NUM_PFT; ++ip) {
+          if (currl->tem > 0.0) {
+            const double k = calpar.ch4_transport_rate * cd->m_soil.frootfrac[il][ip]
+                * chtlu->transport_capacity[ip] * fLAI[ip] * ed->m_soid.rtdpthawpct;
+            if (!std::isfinite(k)) {
+              throw std::runtime_error("CH4-09b: non-finite plant coefficient");
+            }
+            cached_pft_k[si][ip] = std::max(0.0, k);
+            cached_plant_k[si] += cached_pft_k[si][ip];
           }
-          pft_k[ip] = std::max(0.0, k);
-          plant_k += pft_k[ip];
         }
       }
+      const double* pft_k = cached_pft_k[si];
+      const double plant_k = cached_plant_k[si];
 
       //Oxidation:
       // Accounting for subzero microbial activity but reduced q10
@@ -702,8 +720,11 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         // Fan 2013 Eq 18, Vmax and km are Michaelis-Menten kinetics parameters.
         // Plant is added here to account for 50% rhizospheric oxidation in the same layer
         // CH4-01: low-concentration microbial oxidation stiffness.
-        const double effective_vmax = (1.0 - saturated_fraction)
-            * calpar.oxidVmax_ch4 * TResp_unsat;
+        if (j == 1) {
+          cached_effective_vmax[si] = (1.0 - saturated_fraction)
+              * calpar.oxidVmax_ch4 * TResp_unsat;
+        }
+        const double effective_vmax = cached_effective_vmax[si];
 #if CH4_DIAGNOSTICS
         if (calpar.oxidkm_ch4 > 0.0 && std::isfinite(effective_vmax)) {
           const double oxid_stiffness = dt_hr * effective_vmax / calpar.oxidkm_ch4;
