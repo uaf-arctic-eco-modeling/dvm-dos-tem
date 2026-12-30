@@ -357,7 +357,8 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   // by the methane reaction and diffusion updates.
   double cached_TResp_unsat[MAX_SOI_LAY] = {};
   double cached_TResp_sat[MAX_SOI_LAY] = {};
-  double cached_diff_TResp[MAX_SOI_LAY] = {};
+  // CH4-15-04b: daily saturation and complete diffusion coefficients.
+  double cached_saturated_fraction[MAX_SOI_LAY] = {};
 
   // Function of LAI to describe relative plant size for ch4 transport
   double fLAI[NUM_PFT];
@@ -573,29 +574,31 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       // converting g m^-2 to umol L^-1
       double convert_gm2_to_umolL = 1 / convert_umolL_to_gm2;
 
-      // Diffusion coefficient calculation:
-      // Scaling factor for when layer contains the water table
-      double saturated_fraction = ((currl->z + currl->dz) - ed->d_sois.watertab) / currl->dz;
-      // If layer above water table 0.0, if below 1.0
-      saturated_fraction = fmax(0.0, fmin(1.0, saturated_fraction));
-      // Logarithmic interpolations between saturated and unsaturated tortuosity
-      double tortuosity_sat = 0.66 * currl->getVolWater() * pow(currl->getVolWater() / (currl->poro), 3.0);
-      double tortuosity_unsat = 0.66 * currl->getVolAir() * pow(currl->getVolAir() / currl->poro, 3.0);
-      double tortuosity = pow(tortuosity_sat, saturated_fraction) * pow(tortuosity_unsat, 1 - saturated_fraction);
-
-      // Logarithmic interpolations between diffusion coefficient in water and in air
-      double ch4_diffusion_coefficient = pow(CH4DIFFW, saturated_fraction) * pow(CH4DIFFA, 1 - saturated_fraction);
-
-      // ch4_diffusion_coefficient in the atmosphere (physical constant) scaled by temperature
-      // Fan et al. 2013 supplement eq. 11
+      // CH4-15-04b: hydrological state is fixed during this daily call.
       if (j == 1) {
-        cached_diff_TResp[si] = pow((currl->tem + 273.15) / 293.15, 1.75);
-      }
-      diff[si] = ch4_diffusion_coefficient * tortuosity * cached_diff_TResp[si];
+        // Diffusion coefficient calculation:
+        // Scaling factor for when layer contains the water table
+        double saturated_fraction = ((currl->z + currl->dz) - ed->d_sois.watertab) / currl->dz;
+        // If layer above water table 0.0, if below 1.0
+        saturated_fraction = fmax(0.0, fmin(1.0, saturated_fraction));
+        cached_saturated_fraction[si] = saturated_fraction;
+        // Logarithmic interpolations between saturated and unsaturated tortuosity
+        double tortuosity_sat = 0.66 * currl->getVolWater() * pow(currl->getVolWater() / (currl->poro), 3.0);
+        double tortuosity_unsat = 0.66 * currl->getVolAir() * pow(currl->getVolAir() / currl->poro, 3.0);
+        double tortuosity = pow(tortuosity_sat, saturated_fraction) * pow(tortuosity_unsat, 1 - saturated_fraction);
 
-      if (!std::isfinite(diff[si]) || diff[si] < 0.0) {
-        throw std::runtime_error("CH4 diffusion: invalid layer diffusivity");
+        // Logarithmic interpolations between diffusion coefficient in water and in air
+        double ch4_diffusion_coefficient = pow(CH4DIFFW, saturated_fraction) * pow(CH4DIFFA, 1 - saturated_fraction);
+
+        // ch4_diffusion_coefficient in the atmosphere (physical constant) scaled by temperature
+        // Fan et al. 2013 supplement eq. 11
+        diff[si] = ch4_diffusion_coefficient * tortuosity * pow((currl->tem + 273.15) / 293.15, 1.75);
+
+        if (!std::isfinite(diff[si]) || diff[si] < 0.0) {
+          throw std::runtime_error("CH4 diffusion: invalid layer diffusivity");
+        }
       }
+      const double saturated_fraction = cached_saturated_fraction[si];
 
       // CH4-07: conservative ebullition, applied before other reactions.
       // Reset every layer, including frozen and inactive layers.
@@ -903,16 +906,19 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     // Preserve the existing effective diffusivity formulation. Atmospheric
     // concentration is imposed at the top face of the first non-moss layer.
     // No separate moss/snow/water-film resistance is represented here.
-    face_g[0] = 2.0 * diff[0] / methane_layers[0].layer->dz;
-    for (int si = 1; si < numlay; ++si) {
-      const double dl = diff[si - 1];
-      const double dr = diff[si];
-      face_g[si] = (dl > 0.0 && dr > 0.0)
-          ? 1.0 / (0.5 * methane_layers[si - 1].layer->dz / dl
-                 + 0.5 * methane_layers[si].layer->dz / dr)
-          : 0.0;
+    // Face conductances depend only on daily diffusivity and geometry.
+    if (j == 1) {
+      face_g[0] = 2.0 * diff[0] / methane_layers[0].layer->dz;
+      for (int si = 1; si < numlay; ++si) {
+        const double dl = diff[si - 1];
+        const double dr = diff[si];
+        face_g[si] = (dl > 0.0 && dr > 0.0)
+            ? 1.0 / (0.5 * methane_layers[si - 1].layer->dz / dl
+                   + 0.5 * methane_layers[si].layer->dz / dr)
+            : 0.0;
+      }
+      face_g[numlay] = 0.0; // impermeable lower boundary
     }
-    face_g[numlay] = 0.0; // impermeable lower boundary
 
 #if CH4_DIAGNOSTICS
     double stock_before_diffusion = 0.0;
