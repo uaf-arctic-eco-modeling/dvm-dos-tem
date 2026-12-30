@@ -35,6 +35,11 @@
 #include <stdexcept>
 #include <vector>
 
+// CH4-15-02: compile-time switch for development diagnostics.
+#ifndef CH4_DIAGNOSTICS
+#define CH4_DIAGNOSTICS 0
+#endif
+
 extern src::severity_logger< severity_level > glg;
 
 /** New constructor. Build it complete! Build it right! */
@@ -128,6 +133,7 @@ void Soil_Bgc::TriSolver(int matrix_size, double *A, double *B, double *C, doubl
   is a continuation from code developed by Y. Mi.  
 */
 void Soil_Bgc::CH4Flux(const int mind, const int id) {
+#if CH4_DIAGNOSTICS
   // Creating a diagnostic struct for monitoring carbon 
   // conservation withing this function. All values are
   // given in g C m^-2. Source/sink fields follow their named
@@ -226,6 +232,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
       ch4_csv_header_written = true;
   }
+#endif
   // Initial atmospheric CH4 concentration upper boundary condition
   // Fan et al. 2010 supplement Eq. 13. Units: umol L^-1
   // Convert ppb to umolL^-1
@@ -275,6 +282,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     throw std::runtime_error("CH4-03: incomplete methane column");
   }
   const int numlay = static_cast<int>(methane_layers.size());
+#if CH4_DIAGNOSTICS
   auto totalCH4Carbon = [&]() {
     double total = 0.0;
     for (const auto& entry : methane_layers) {
@@ -282,6 +290,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     }
     return total;
   };
+#endif
 
   // From Fan Eq. 8, components of CH4 mass balance prior to solver
   // equal to prod - oxid - ebul - plant, units : umol L^-1 hr^-1
@@ -388,6 +397,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
   // BGC indices are obtained from the explicit mapping in each loop.
 
+#if CH4_DIAGNOSTICS
   CH4Budget daily_budget;
 
   daily_budget.initial = totalCH4Carbon();
@@ -411,14 +421,17 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   const double interday_change = interday_valid
       ? daily_budget.initial - previous_final_stock : missing;
   const bool geometry_changed = interday_valid && geometry != previous_geometry;
+#endif
 
   // CH4-08: reserve substrate within this daily call only. Keep the
   // original rate evaluated on the snapshot; cap the integrated amount.
   double remaining_som[4][MAX_SOI_LAY] = {};
+#if CH4_DIAGNOSTICS
   double initial_som[4][MAX_SOI_LAY] = {};
   double initial_extraction[4][MAX_SOI_LAY] = {};
   double som_potential = 0.0, som_accepted = 0.0, som_limited = 0.0;
   int som_limited_count = 0;
+#endif
   auto reserve_som = [&](double rate, double& remaining) {
     const double requested = rate * dt_hr;
     if (!std::isfinite(requested) || requested < 0.0) {
@@ -426,29 +439,56 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     }
     const double accepted = std::min(requested, remaining);
     remaining -= accepted;
+#if CH4_DIAGNOSTICS
     som_potential += requested;
     som_accepted += accepted;
     som_limited += requested - accepted;
     if (accepted < requested) ++som_limited_count;
+#endif
     return accepted;
   };
   for (const auto& entry : methane_layers) {
     const int il = entry.bgc_index;
     if (!std::isfinite(tmp_sois.rawc[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+#if CH4_DIAGNOSTICS
     initial_som[0][il] = remaining_som[0][il] = std::max(0.0, double(tmp_sois.rawc[il]));
+#else
+    remaining_som[0][il] = std::max(0.0, double(tmp_sois.rawc[il]));
+#endif
+#if CH4_DIAGNOSTICS
     initial_extraction[0][il] = bd->d_soi2soi.ch4_rawc[il];
+#endif
     if (!std::isfinite(tmp_sois.soma[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+#if CH4_DIAGNOSTICS
     initial_som[1][il] = remaining_som[1][il] = std::max(0.0, double(tmp_sois.soma[il]));
+#else
+    remaining_som[1][il] = std::max(0.0, double(tmp_sois.soma[il]));
+#endif
+#if CH4_DIAGNOSTICS
     initial_extraction[1][il] = bd->d_soi2soi.ch4_soma[il];
+#endif
     if (!std::isfinite(tmp_sois.sompr[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+#if CH4_DIAGNOSTICS
     initial_som[2][il] = remaining_som[2][il] = std::max(0.0, double(tmp_sois.sompr[il]));
+#else
+    remaining_som[2][il] = std::max(0.0, double(tmp_sois.sompr[il]));
+#endif
+#if CH4_DIAGNOSTICS
     initial_extraction[2][il] = bd->d_soi2soi.ch4_sompr[il];
+#endif
     if (!std::isfinite(tmp_sois.somcr[il])) throw std::runtime_error("CH4-08: invalid SOM snapshot");
+#if CH4_DIAGNOSTICS
     initial_som[3][il] = remaining_som[3][il] = std::max(0.0, double(tmp_sois.somcr[il]));
+#else
+    remaining_som[3][il] = std::max(0.0, double(tmp_sois.somcr[il]));
+#endif
+#if CH4_DIAGNOSTICS
     initial_extraction[3][il] = bd->d_soi2soi.ch4_somcr[il];
+#endif
   }
 
 
+#if CH4_DIAGNOSTICS
   // Accepted production after daily substrate reservation.
   double reported_production = 0.0;
 
@@ -495,6 +535,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   double daily_diffusion_residual = 0.0;
   double max_abs_diffusion_step_residual = 0.0;
   double abs_diffusion_step_residual = 0.0;
+#endif
 
   // CH4-11: reset the daily layer/PFT atmospheric transport accumulator.
   // Clear inactive slots too, including moss and layers removed by restructuring.
@@ -506,7 +547,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
   for (int j = 1; j <= HR_IN_DAY; j++) { // Time-stepping loop
 
+#if CH4_DIAGNOSTICS
     CH4Budget budget;
+#endif
 
     // zeroing rate-limiters before loading from parameter files
     double krawc_ch4, ksoma_ch4, ksompr_ch4, ksomcr_ch4 = 0.0;
@@ -568,7 +611,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
             (currl->ch4 - ch4_umolL_thresh * 0.125) * calpar.ch4_ebul_rate);
         const double requested = potential_rate * dt_hr;
         const double removed_conc = std::min(currl->ch4, requested);
+#if CH4_DIAGNOSTICS
         if (requested > currl->ch4) ++ebul_limited_count;
+#endif
 
         const double fraction = surface_water_table ? 1.0 :
             std::max(0.0, std::min(1.0, exp(-currl->z / currl->poro)));
@@ -577,18 +622,26 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         const double removed_mass = (source_before - currl->ch4) * convert_umolL_to_gm2;
         const double emitted_mass = removed_mass * fraction;
         const double transferred_mass = removed_mass - emitted_mass;
+#if CH4_DIAGNOSTICS
         double actual_added_mass = 0.0;
+#endif
         if (transferred_mass > 0.0) {
           const double destination_conversion = convert_umolL_to_gm3 * wtlayer->dz;
+#if CH4_DIAGNOSTICS
           const double destination_before = wtlayer->ch4;
+#endif
           wtlayer->ch4 += transferred_mass / destination_conversion;
+#if CH4_DIAGNOSTICS
           actual_added_mass = (wtlayer->ch4 - destination_before) * destination_conversion;
+#endif
         }
+#if CH4_DIAGNOSTICS
         budget.ebul_direct_removal += removed_mass;
         budget.ebul_direct_addition += actual_added_mass;
         budget.ebullition += emitted_mass;
         max_abs_ebul_step_residual = std::max(max_abs_ebul_step_residual,
             std::abs(removed_mass - actual_added_mass - emitted_mass));
+#endif
 
         // Internal transfer and atmospheric emission are distinct outputs.
         ebul_gm2hr = transferred_mass / dt_hr;
@@ -637,6 +690,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         // CH4-01: low-concentration microbial oxidation stiffness.
         const double effective_vmax = (1.0 - saturated_fraction)
             * calpar.oxidVmax_ch4 * TResp_unsat;
+#if CH4_DIAGNOSTICS
         if (calpar.oxidkm_ch4 > 0.0 && std::isfinite(effective_vmax)) {
           const double oxid_stiffness = dt_hr * effective_vmax / calpar.oxidkm_ch4;
           max_oxid_stiffness = std::max(max_oxid_stiffness, oxid_stiffness);
@@ -644,6 +698,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
             ++stiff_oxidation_count;
           }
         }
+#endif
 
         // CH4-09b: coupled backward Euler for microbial and total plant sinks.
         // Production remains explicit and is added after this sink update.
@@ -654,12 +709,16 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         if (!std::isfinite(c_old) || !std::isfinite(effective_vmax) ||
             !std::isfinite(km) || km <= 0.0 || effective_vmax < 0.0 ||
             !std::isfinite(plant_k)) {
+#if CH4_DIAGNOSTICS
           ch4_csv.flush();
+#endif
           throw std::runtime_error("CH4-09b: invalid combined sink input");
         }
         if (c_old < 0.0) {
           // Do not clip an invalid incoming state or create carbon.
+#if CH4_DIAGNOSTICS
           ++negative_oxidation_input_count;
+#endif
         } else if (c_old > 0.0) {
           const double a = 1.0 + dt_hr * plant_k;
           // Divide quadratic by a: C^2 + b*C - km*c_old/a = 0.
@@ -685,6 +744,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         plant_gm2hr = plant * convert_umolL_to_gm2;
         // No small-rate cutoff: retain the coupled solution and 50:50 split.
         oxid = microbial_oxid + plant;
+#if CH4_DIAGNOSTICS
         daily_microbial_oxidation += microbial_oxid * dt_hr * convert_umolL_to_gm2;
         daily_rhizospheric_oxidation += plant * dt_hr * convert_umolL_to_gm2;
         if (c_old > 0.0) {
@@ -736,6 +796,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
                 ++excessive_oxidation_count;
             }
         }
+#endif
 
         // unit conversion
         oxid_gm2hr = oxid * convert_umolL_to_gm2;
@@ -784,9 +845,11 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
         prod_gm2hr = (prod_rawc_ch4[il] + prod_soma_ch4[il] + prod_sompr_ch4[il] + prod_somcr_ch4[il]);
 
+#if CH4_DIAGNOSTICS
         // DIAGNOSTIC: production using existing
         // hourly flux accumulation convention
         reported_production += prod_gm2hr * dt_hr;
+#endif
 
         // Fan 2013 Eq. 9, converted back to umolL^-1hr^-1 for solver
         prod = (convert_gm2_to_umolL)*prod_gm2hr;
@@ -807,6 +870,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         // Ebullition has already been applied to the physical pools.
         reaction_term = prod - oxid - plant; // ebullition already applied directly
 
+#if CH4_DIAGNOSTICS
         // DIAGNOSTIC: reaction amounts supplied to solver
         budget.production +=
             prod * dt_hr * convert_umolL_to_gm2;
@@ -816,6 +880,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
         budget.plant +=
             plant * dt_hr * convert_umolL_to_gm2;
+#endif
 
 
         // Use the implicit root directly to avoid cancellation near zero.
@@ -838,7 +903,9 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
     }
     face_g[numlay] = 0.0; // impermeable lower boundary
 
+#if CH4_DIAGNOSTICS
     double stock_before_diffusion = 0.0;
+#endif
     for (int si = 0; si < numlay; ++si) {
       const double dz = methane_layers[si].layer->dz;
       const double a = dt_hr * face_g[si] / dz;
@@ -852,13 +919,17 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
       main_diagonal[si] = 1.0 + a + c;
       solver_rhs[si] = prev_pool_R[si];
       if (si == 0) solver_rhs[si] += a * upper_bound;
+#if CH4_DIAGNOSTICS
       stock_before_diffusion += prev_pool_R[si] * dz * convert_umolL_to_gm3;
+#endif
     }
 
+#if CH4_DIAGNOSTICS
     // DIAGNOSTIC: methane stock after direct
     // ebullition modifications but before solver
     const double stock_before_solver =
       totalCH4Carbon();
+#endif
 
     TriSolver(numlay, lower_diagonal.data(), main_diagonal.data(),
               upper_diagonal.data(), solver_rhs.data(), solution.data());
@@ -873,16 +944,23 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
         // DIAGNOSTIC: concentration stability
         if (!std::isfinite(currl->ch4)) {
 
+#if CH4_DIAGNOSTICS
             ++nonfinite_ch4_count;
+#endif
             // Fail fast for this controlled CH4-01 experiment.
             std::cerr << "CH4-01: Non-finite methane concentration"
+#if CH4_DIAGNOSTICS
                       << ", simulation day: " << ch4_simulation_day
+#endif
                       << ", hourly step: " << j
                       << ", layer: " << il
                       << ", depth: " << currl->z << '\n';
+#if CH4_DIAGNOSTICS
             ch4_csv.flush();
+#endif
             throw std::runtime_error("Non-finite methane concentration");
 
+#if CH4_DIAGNOSTICS
         } else {
 
             min_ch4_concentration = std::min(
@@ -893,31 +971,40 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
             if (currl->ch4 < 0.0) {
                 ++negative_ch4_count;
             }
+#endif
         }
 
     }
 
+#if CH4_DIAGNOSTICS
     const double stock_after_solver =
       totalCH4Carbon();
+#endif
 
     // Boundary flux evaluated at the same implicit concentration as the
     // matrix. Positive = emission, negative = atmospheric uptake.
     // G [m/hr] * C [umol/L] * dt [hr] * 0.012 -> g C/m2.
-    budget.diffusion = face_g[0] * (solution[0] - upper_bound)
+    const double boundary_diffusion = face_g[0] * (solution[0] - upper_bound)
                      * dt_hr * convert_umolL_to_gm3;
+    if (!std::isfinite(boundary_diffusion)) {
+      throw std::runtime_error("CH4 diffusion: non-finite boundary flux");
+    }
+#if CH4_DIAGNOSTICS
     const double diffusion_residual = stock_after_solver
-        - stock_before_diffusion + budget.diffusion;
-    if (!std::isfinite(diffusion_residual) || !std::isfinite(budget.diffusion)) {
+        - stock_before_diffusion + boundary_diffusion;
+    if (!std::isfinite(diffusion_residual) || !std::isfinite(boundary_diffusion)) {
       throw std::runtime_error("CH4 diffusion: non-finite mass balance");
     }
     daily_diffusion_residual += diffusion_residual;
     abs_diffusion_step_residual += std::abs(diffusion_residual);
     max_abs_diffusion_step_residual = std::max(
         max_abs_diffusion_step_residual, std::abs(diffusion_residual));
-    daily_budget.diffusion += budget.diffusion;
-    diff_efflux_gm2day += budget.diffusion;
+    daily_boundary_diffusion += boundary_diffusion;
+#endif
+    diff_efflux_gm2day += boundary_diffusion;
 
 
+#if CH4_DIAGNOSTICS
     // Includes net diffusion and any numerical/assembly discrepancy.
     const double solver_residual =
         stock_after_solver
@@ -953,6 +1040,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
 
     daily_budget.ebul_direct_addition +=
         budget.ebul_direct_addition;
+#endif
 
 
   }
@@ -979,6 +1067,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   //Fan Eq. 21
   efflux_gm2day = plant_gm2day + diff_efflux_gm2day + ebul_efflux_gm2day;
 
+#if CH4_DIAGNOSTICS
   daily_budget.final = totalCH4Carbon();
 
 
@@ -1138,6 +1227,7 @@ void Soil_Bgc::CH4Flux(const int mind, const int id) {
   previous_layer_count = numlay;
   previous_thickness = column_thickness;
   previous_geometry = geometry;
+#endif
 
   //Store ebullition and veg flux values (mostly for output)
   bd->daily_total_plant_ch4[id] = plant_gm2day;
